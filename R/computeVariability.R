@@ -16,7 +16,7 @@
 #' @returns A data.frame containing the variability and confidence interval 
 #'   around it, as well as significance, for each motif. If `z` is a 
 #'   `SummarizedExperiment`, the data.frame will be stored in `rowData(z)`.
-#' @seealso \code{\link{computeMotifReliability}}.
+#' @seealso \code{\link{estimateNoiseKappa}}.
 #' @export
 #' @importFrom stats qchisq
 #' @importFrom matrixStats rowSds rowQuantiles
@@ -31,15 +31,23 @@ computeMotifVariability <- function(z, confInt=0.95, n=100,
   stopifnot(length(confInt)==1 && confInt>0 && confInt<1)
 
   if(.isSElike(z)){
-    out <- computeMotifVariability(assay(z, "z"), confInt, method)
+    out <- computeMotifVariability(assay(z, "z"), confInt=confInt, n=n, method=method)
     rowData(z) <- cbind(
       rowData(z)[,setdiff(colnames(rowData(z)),colnames(out)),drop=FALSE], out)
     return(z)
   }
   
-  if(method=="bonett") return(computeBonettVariability(z, confInt))
-  if(method=="bootstrap") return(computeBootstrapVariability(z, confInt, n=n))
-  
+  out <- if(method=="bonett"){
+    computeBonettVariability(z, confInt)
+  }else if(method=="bootstrap"){
+    computeBootstrapVariability(z, confInt, n=n)
+  }else{
+    computeNormalVariability(z, confInt)
+  }
+  out
+}
+
+computeNormalVariability <- function(z, confInt=0.95){
   df <- ncol(z)-1L
   variability <- matrixStats::rowSds(as.matrix(z))
   vars <- variability^2
