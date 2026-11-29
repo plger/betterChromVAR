@@ -288,20 +288,19 @@ motifRel <- estimateNoiseKappa(counts, annotations=motifMatches, background=bg)
 head(motifRel)
 ```
 
-While in practice reliability and variability of a motif are correlated, they
-do not track exactly the same thing, even in this toy example:
+In practice reliability and variability of a motif are strongly correlated, 
+even in this toy example:
 
 ```{r motifComparison}
 cor(rowData(dev)$variability, motifRel$reliability)
 ```
 
 In single-cell data, where most of the background variability is due to 
-measurement noise, the two are redundant (reliability is roughly 
-`1-1/variability^2`). In bulk (or pseudo-bulk) data, however, the two can be
-quite different. Two motifs can have the same reliability while having very 
-different variability (e.g. a reliably quantified motif accessibility that does 
-not vary much), or the converse. Both are therefore relevant information in 
-selecting useful motifs at the bulk level.
+measurement noise, the two are redundant (reliability is almost exactly 
+`1-1/variability^2`). In bulk (or pseudo-bulk) data, however, the two can vary 
+a bit more. However, in our hands we found limited added value to the 
+reliability for `betterChromVAR` with default settings, and it is therefore not
+computed by default.
 
 
 # Decorrelating motifs that share peaks
