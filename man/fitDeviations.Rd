@@ -7,7 +7,7 @@
 fitDeviations(
   dev,
   design,
-  type = c("deviations", "norm", "z"),
+  type = c("norm", "deviations", "z"),
   contrasts = NULL,
   robust = FALSE,
   ...
@@ -21,12 +21,11 @@ instance by \code{\link{betterChromVAR}}.}
 by \code{\link[stats]{model.matrix}}, or a formula (e.g. \code{~group})
 using \code{colData} columsn of \code{dev}.}
 
-\item{type}{The type of assay to use, either 'deviations' (default,
-background-adjusted motif deviations), 'z' (z-scores), or 'norm'
-(set size-normalized z-scores). Deviations is recommended unless the
-data is very sparse, in which case 'norm' could be better ('norm' and 'z'
-should give the same significance, but the effect sizes are only
-comparable across motifs when using 'norm').}
+\item{type}{The type of assay to use, either 'deviations'
+(background-adjusted motif deviations), 'z' (z-scores), or 'norm' (set
+size normalized z-scores). 'norm' and 'z' should give the same
+significance, but the effect sizes are only comparable across motifs
+when using 'norm'. This is therefore the default.}
 
 \item{contrasts}{Optional contrasts, passed to
 \code{\link[limma]{contrasts.fit}}.}
