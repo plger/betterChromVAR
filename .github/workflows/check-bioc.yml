@@ -242,6 +242,36 @@ jobs:
               tryCatch(loadNamespace(p), error = function(e) message("!! ", p, ": ", conditionMessage(e)))
             }
           }
+
+          ## Fallback: packages that Bioconductor does not currently provide
+          ## (e.g. failing its own build/checks) are installed from the
+          ## Bioconductor git server. Dependencies that are unavailable from
+          ## the repositories are installed from git too (recursively).
+          missing <- deps[!vapply(deps, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(missing)) {
+            repos <- BiocManager::repositories()
+            avail <- rownames(available.packages(repos = repos))
+            base <- rownames(installed.packages(priority = c("base", "recommended")))
+            install_from_bioc_git <- function(pkg, seen = character()) {
+              if (requireNamespace(pkg, quietly = TRUE) || pkg %in% seen) return(invisible())
+              message("**** installing ", pkg, " from git.bioconductor.org ****")
+              d <- file.path(tempdir(), paste0("gitpkg_", pkg))
+              unlink(d, recursive = TRUE)
+              if (system2("git", c("clone", "--depth", "1",
+                                   paste0("https://git.bioconductor.org/packages/", pkg), d)) != 0)
+                stop("Could not clone ", pkg, " from git.bioconductor.org")
+              dcf <- read.dcf(file.path(d, "DESCRIPTION"), fields = c("Depends", "Imports", "LinkingTo"))
+              d2 <- unlist(strsplit(dcf[!is.na(dcf)], ","))
+              d2 <- setdiff(trimws(sub("\\(.*", "", d2)), c("", "R", base))
+              for (dp in d2[!(d2 %in% avail)]) install_from_bioc_git(dp, c(seen, pkg))
+              remotes::install_local(d, dependencies = c("Depends", "Imports", "LinkingTo"),
+                                     repos = repos, upgrade = "never", force = TRUE)
+            }
+            for (p in missing) {
+              tryCatch(install_from_bioc_git(p),
+                       error = function(e) message("!! ", p, ": ", conditionMessage(e)))
+            }
+          }
           still <- deps[!vapply(deps, requireNamespace, logical(1), quietly = TRUE)]
           if (length(still)) stop("Suggested packages not installed: ", paste(still, collapse = ", "))
         shell: Rscript {0}
