@@ -224,6 +224,28 @@ jobs:
           remotes::install_local(dependencies = TRUE, repos = BiocManager::repositories(), build_vignettes = TRUE, upgrade = TRUE, force = TRUE)
         shell: Rscript {0}
 
+      ## remotes only warns when a dependency fails to install (see
+      ## R_REMOTES_NO_ERRORS_FROM_WARNINGS above), so explicitly retry and
+      ## verify the Suggests, failing here with the actual installation error
+      ## rather than later in R CMD check.
+      - name: Ensure Suggests are installed
+        run: |
+          deps <- read.dcf("DESCRIPTION", fields = "Suggests")[1, 1]
+          deps <- trimws(sub("\\(.*", "", strsplit(deps, ",")[[1]]))
+          deps <- deps[nzchar(deps)]
+          missing <- deps[!vapply(deps, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(missing)) {
+            message("Retrying installation of: ", paste(missing, collapse = ", "))
+            BiocManager::install(missing, ask = FALSE, update = FALSE, force = TRUE, Ncpus = 2)
+            for (p in missing) {
+              ## surface the loading error, if any
+              tryCatch(loadNamespace(p), error = function(e) message("!! ", p, ": ", conditionMessage(e)))
+            }
+          }
+          still <- deps[!vapply(deps, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(still)) stop("Suggested packages not installed: ", paste(still, collapse = ", "))
+        shell: Rscript {0}
+
       - name: Install BiocGenerics
         if:  env.has_RUnit == 'true'
         run: |
@@ -253,7 +275,6 @@ jobs:
       - name: Run CMD check
         env:
           _R_CHECK_CRAN_INCOMING_: false
-          _R_CHECK_FORCE_SUGGESTS_: false
           DISPLAY: 99.0
         run: |
           options(crayon.enabled = TRUE)
