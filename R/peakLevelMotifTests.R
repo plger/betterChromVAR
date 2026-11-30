@@ -133,8 +133,8 @@
 #' # differential accessibility analysis of the peaks:
 #' library(limma)
 #' design <- model.matrix(~group, data=colData(counts))
-#' y <- voom(assay(counts), design)
-#' dea <- topTable(eBayes(lmFit(y, design)), coef=2, number=Inf, sort.by="none")
+#' fit <- edgeR::voomLmFit(assay(counts), design)
+#' dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
 #' # peak-level motif tests:
 #' peakLevelMotifTests(counts, dea, motifMatches, design=design, minCount=5)
 peakLevelMotifTests <- function(se, dea, annotation, design=NULL, 
@@ -265,7 +265,7 @@ peakLevelMotifTests <- function(se, dea, annotation, design=NULL,
   sdv <- matrix(vapply(tabs, \(x) x$se[idx], numeric(length(idx))), 
                 nrow=length(idx), dimnames=list(NULL, names(tabs)))
   
-  # log-counts-per-million (as in voom), for the correlation and accessibility
+  # log-counts-per-million (as in voom/voomLmFit), for the correlation and accessibility
   acc <- tabs[[1]]$acc[idx]
   E <- NULL
   if(isTRUE(vif) || is.null(acc)){
@@ -415,8 +415,8 @@ peakLevelMotifTests <- function(se, dea, annotation, design=NULL,
 #' counts$group <- rep(LETTERS[1:2], each=5)
 #' library(limma)
 #' design <- model.matrix(~group, data=colData(counts))
-#' y <- voom(assay(counts), design)
-#' dea <- topTable(eBayes(lmFit(y, design)), coef=2, number=Inf, sort.by="none")
+#' fit <- edgeR::voomLmFit(assay(counts), design)
+#' dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
 #' stepwisePeakLevelMotifTests(counts, dea, motifMatches, design=design, 
 #'                             minCount=5)
 stepwisePeakLevelMotifTests <- function(se, dea, annotation, design=NULL, 

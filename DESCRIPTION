@@ -37,6 +37,7 @@ Imports:
     stats
 Suggests:
     BiocStyle,
+    edgeR,
     ggplot2,
     knitr,
     motifmatchr,

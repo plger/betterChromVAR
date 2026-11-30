@@ -53,7 +53,7 @@ correlation between the peaks of a set (default TRUE).}
 \item{useAssay}{The assay containing the counts.}
 
 \item{lib.size}{Optional library sizes (default is the column sums of the
-counts), passed to \code{\link[limma]{voom}}.}
+counts), passed to \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}}).}
 
 \item{nthreads}{Either an integer scalar indicating the number of threads to
 use (the partners are distributed across them), or a \code{BiocParallelParam}
@@ -75,14 +75,15 @@ samples) as units of inference.
 }
 \details{
 The differential accessibility between groups (log2-fold-change and its
-standard error) is first estimated for each peak using limma-voom, with
-\code{group} and \code{covar} in the model. For each partner motif and contrast, the
-log-fold-changes of all peaks are then modeled as a function of the presence
-of the bait motif, of the partner motif, and of their interaction, together
-with smooth functions (natural splines) of the peak's mean accessibility and
-bias. The interaction coefficient is the extent to which the response at
-sites with both motifs differs from the sum of the effects of each motif
-alone (on the log scale).
+standard error) is first estimated for each peak using
+\code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}} if \code{edgeR} is
+not installed), with \code{group} and \code{covar} in the model.
+For each partner motif and contrast, the log-fold-changes of all peaks
+are then modeled as a function of the presence of the bait motif, of the
+partner motif, and of their interaction, together with smooth functions
+(natural splines) of the peak's mean accessibility and bias. The
+interaction coefficient is the extent to which the response at sites with
+both motifs differs from the sum of the effects of each motif alone.
 
 The regression is weighted by the inverse of the variance of the peak's
 log-fold-change, plus a between-peak variance (random effect) estimated
@@ -91,8 +92,7 @@ the response across sites is part of the uncertainty. In addition, as in
 \code{\link[limma]{camera}}, the variance of the coefficients is inflated to
 account for the average correlation between the residuals of the peaks
 of a same set (estimated across samples, after removing the component shared
-by all peaks, which cancels out of the contrasts). P-values use a t-distribution with the number of peaks
-harboring both motifs minus one as degrees of freedom.
+by all peaks, which cancels out of the contrasts).
 
 The model is fitted separately for each partner, and treats the peaks
 as independent (beyond the correlation correction), so that very similar

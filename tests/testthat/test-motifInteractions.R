@@ -201,8 +201,14 @@ local({
   # differential accessibility analysis of the peaks
   .dea <- function(se){
     design <- model.matrix(~group, data=colData(se))
-    v <- limma::voom(as.matrix(assay(se)), design, plot=FALSE)
-    fit <- limma::eBayes(limma::lmFit(v, design))
+    if(requireNamespace("edgeR", quietly=TRUE)){
+      fit <- edgeR::voomLmFit(as.matrix(assay(se)), design, plot=FALSE)
+    }else{
+      v <- suppressMessages(limma::voom(as.matrix(assay(se)), design, 
+                                        plot=FALSE))
+      fit <- limma::lmFit(v, design)
+    }
+    fit <- limma::eBayes(fit)
     list(design=design, 
          dea=limma::topTable(fit, coef=2, number=Inf, sort.by="none"))
   }

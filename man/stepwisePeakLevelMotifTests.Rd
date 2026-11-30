@@ -122,8 +122,8 @@ attach(getDummyData())
 counts$group <- rep(LETTERS[1:2], each=5)
 library(limma)
 design <- model.matrix(~group, data=colData(counts))
-y <- voom(assay(counts), design)
-dea <- topTable(eBayes(lmFit(y, design)), coef=2, number=Inf, sort.by="none")
+fit <- edgeR::voomLmFit(assay(counts), design)
+dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
 stepwisePeakLevelMotifTests(counts, dea, motifMatches, design=design, 
                             minCount=5)
 }

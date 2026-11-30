@@ -347,16 +347,25 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
   list(beta=as.numeric(beta), vcov=bread %*% meat %*% bread, tau2=tau2)
 }
 
-# Per-peak differential accessibility (limma-voom) and the elements needed for 
+# Per-peak differential accessibility (edgeR::voomLmFit, or limma::voom if 
+# edgeR is not installed) and the elements needed for 
 # the peak-level regressions: log-fold-changes and variances for each contrast,
 # the adjustment covariates (splines of accessibility and bias), and the 
 # correlation between peaks.
 .peakLevelSetup <- function(se, dm, splineDF=3, vif=TRUE, useAssay="counts",
                             lib.size=NULL, adjustWidth=FALSE){
   if(is.null(lib.size) && !is.null(se$depth)) lib.size <- se$depth
-  v <- voom(as.matrix(assay(se, useAssay)), dm$design, lib.size=lib.size, 
-            plot=FALSE)
-  fit <- eBayes(lmFit(v, dm$design))
+  counts <- as.matrix(assay(se, useAssay))
+  if(requireNamespace("edgeR", quietly=TRUE)){
+    # voomLmFit is recommended over voom (and better for sparse counts)
+    fit <- edgeR::voomLmFit(counts, dm$design, lib.size=lib.size, plot=FALSE)
+    v <- fit$EList
+  }else{
+    v <- suppressMessages(voom(counts, dm$design, lib.size=lib.size, 
+                               plot=FALSE))
+    fit <- lmFit(v, dm$design)
+  }
+  fit <- eBayes(fit)
   lfc <- fit$coefficients[,dm$coefs,drop=FALSE]
   vr <- (fit$stdev.unscaled[,dm$coefs,drop=FALSE])^2 * fit$s2.post
   
@@ -409,21 +418,22 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #'   correlation between the peaks of a set (default TRUE).
 #' @param useAssay The assay containing the counts.
 #' @param lib.size Optional library sizes (default is the column sums of the
-#'   counts), passed to \code{\link[limma]{voom}}.
+#'   counts), passed to \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}}).
 #' @param nthreads Either an integer scalar indicating the number of threads to
 #'   use (the partners are distributed across them), or a `BiocParallelParam` 
 #'   object. Results do not depend on it.
 #'
 #' @details
 #' The differential accessibility between groups (log2-fold-change and its
-#' standard error) is first estimated for each peak using limma-voom, with
-#' `group` and `covar` in the model. For each partner motif and contrast, the
-#' log-fold-changes of all peaks are then modeled as a function of the presence
-#' of the bait motif, of the partner motif, and of their interaction, together
-#' with smooth functions (natural splines) of the peak's mean accessibility and
-#' bias. The interaction coefficient is the extent to which the response at
-#' sites with both motifs differs from the sum of the effects of each motif
-#' alone (on the log scale).
+#' standard error) is first estimated for each peak using 
+#' \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}} if `edgeR` is 
+#' not installed), with `group` and `covar` in the model.
+#' For each partner motif and contrast, the log-fold-changes of all peaks 
+#' are then modeled as a function of the presence of the bait motif, of the 
+#' partner motif, and of their interaction, together with smooth functions 
+#' (natural splines) of the peak's mean accessibility and bias. The 
+#' interaction coefficient is the extent to which the response at sites with 
+#' both motifs differs from the sum of the effects of each motif alone.
 #'
 #' The regression is weighted by the inverse of the variance of the peak's
 #' log-fold-change, plus a between-peak variance (random effect) estimated
@@ -432,8 +442,7 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' \code{\link[limma]{camera}}, the variance of the coefficients is inflated to
 #' account for the average correlation between the residuals of the peaks
 #' of a same set (estimated across samples, after removing the component shared
-#' by all peaks, which cancels out of the contrasts). P-values use a t-distribution with the number of peaks
-#' harboring both motifs minus one as degrees of freedom.
+#' by all peaks, which cancels out of the contrasts).
 #'
 #' The model is fitted separately for each partner, and treats the peaks
 #' as independent (beyond the correlation correction), so that very similar

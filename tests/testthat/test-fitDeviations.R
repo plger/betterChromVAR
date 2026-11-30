@@ -7,15 +7,17 @@ test_that("fitDeviations fits a limma model on the deviations", {
   expect_s4_class(fit, "MArrayLM")
   expect_equal(nrow(fit), nrow(dev))
   expect_equal(colnames(fit$coefficients), colnames(design))
-  # the default uses the deviations
-  expect_equal(fit$coefficients, 
-               limma::lmFit(assay(dev, "deviations"), design)$coefficients)
+  # the default uses the size-normalized z-scores
+  ref <- limma::lmFit(assay(normalizeDevsForSize(dev), "norm"), 
+                      design)$coefficients
+  expect_equal(fit$coefficients, ref)
   # a formula is evaluated on the colData
   expect_equal(fitDeviations(dev, ~group), fit)
-  fit2 <- fitDeviations(dev, design, type="norm")
+  expect_equal(fitDeviations(dev, design, type="norm"), fit)
+  # other types
+  fit2 <- fitDeviations(dev, design, type="deviations")
   expect_equal(fit2$coefficients, 
-               limma::lmFit(assay(normalizeDevsForSize(dev), "norm"), 
-                            design)$coefficients)
+               limma::lmFit(assay(dev, "deviations"), design)$coefficients)
   # contrasts
   cm <- matrix(c(0,1), ncol=1, dimnames=list(colnames(design), "B-A"))
   fit3 <- fitDeviations(dev, design, contrasts=cm)
