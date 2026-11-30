@@ -201,8 +201,9 @@ local({
   # differential accessibility analysis of the peaks
   .dea <- function(se){
     design <- model.matrix(~group, data=colData(se))
-    if(requireNamespace("edgeR", quietly=TRUE)){
-      fit <- edgeR::voomLmFit(as.matrix(assay(se)), design, plot=FALSE)
+    voomLmFit <- .findVoomLmFit()
+    if(!is.null(voomLmFit)){
+      fit <- voomLmFit(as.matrix(assay(se)), design, plot=FALSE)
     }else{
       v <- suppressMessages(limma::voom(as.matrix(assay(se)), design, 
                                         plot=FALSE))

@@ -53,7 +53,7 @@ correlation between the peaks of a set (default TRUE).}
 \item{useAssay}{The assay containing the counts.}
 
 \item{lib.size}{Optional library sizes (default is the column sums of the
-counts), passed to \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}}).}
+counts), passed to \code{voomLmFit} (or \code{\link[limma]{voom}}).}
 
 \item{nthreads}{Either an integer scalar indicating the number of threads to
 use (the partners are distributed across them), or a \code{BiocParallelParam}
@@ -76,8 +76,8 @@ samples) as units of inference.
 \details{
 The differential accessibility between groups (log2-fold-change and its
 standard error) is first estimated for each peak using
-\code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}} if \code{edgeR} is
-not installed), with \code{group} and \code{covar} in the model.
+\code{voomLmFit} (falling back, for older limma version, to
+\code{\link[limma]{voom}}), with \code{group} and \code{covar} in the model.
 For each partner motif and contrast, the log-fold-changes of all peaks
 are then modeled as a function of the presence of the bait motif, of the
 partner motif, and of their interaction, together with smooth functions

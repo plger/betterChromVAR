@@ -347,8 +347,15 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
   list(beta=as.numeric(beta), vcov=bread %*% meat %*% bread, tau2=tau2)
 }
 
-# Per-peak differential accessibility (edgeR::voomLmFit, or limma::voom if 
-# edgeR is not installed) and the elements needed for 
+# Finds limma::voomLmFit (limma >= 4.1.0); returns NULL for older versions.
+.findVoomLmFit <- function(){
+  if("voomLmFit" %in% getNamespaceExports("limma")) 
+    return(getExportedValue("limma", "voomLmFit"))
+  NULL
+}
+
+# Per-peak differential accessibility (voomLmFit if available, otherwise 
+# limma::voom) and the elements needed for 
 # the peak-level regressions: log-fold-changes and variances for each contrast,
 # the adjustment covariates (splines of accessibility and bias), and the 
 # correlation between peaks.
@@ -356,9 +363,10 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
                             lib.size=NULL, adjustWidth=FALSE){
   if(is.null(lib.size) && !is.null(se$depth)) lib.size <- se$depth
   counts <- as.matrix(assay(se, useAssay))
-  if(requireNamespace("edgeR", quietly=TRUE)){
+  voomLmFit <- .findVoomLmFit()
+  if(!is.null(voomLmFit)){
     # voomLmFit is recommended over voom (and better for sparse counts)
-    fit <- edgeR::voomLmFit(counts, dm$design, lib.size=lib.size, plot=FALSE)
+    fit <- voomLmFit(counts, dm$design, lib.size=lib.size, plot=FALSE)
     v <- fit$EList
   }else{
     v <- suppressMessages(voom(counts, dm$design, lib.size=lib.size, 
@@ -418,7 +426,7 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #'   correlation between the peaks of a set (default TRUE).
 #' @param useAssay The assay containing the counts.
 #' @param lib.size Optional library sizes (default is the column sums of the
-#'   counts), passed to \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}}).
+#'   counts), passed to `voomLmFit` (or \code{\link[limma]{voom}}).
 #' @param nthreads Either an integer scalar indicating the number of threads to
 #'   use (the partners are distributed across them), or a `BiocParallelParam` 
 #'   object. Results do not depend on it.
@@ -426,8 +434,8 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' @details
 #' The differential accessibility between groups (log2-fold-change and its
 #' standard error) is first estimated for each peak using 
-#' \code{\link[edgeR]{voomLmFit}} (or \code{\link[limma]{voom}} if `edgeR` is 
-#' not installed), with `group` and `covar` in the model.
+#' `voomLmFit` (falling back, for older limma version, to  
+#' \code{\link[limma]{voom}}), with `group` and `covar` in the model.
 #' For each partner motif and contrast, the log-fold-changes of all peaks 
 #' are then modeled as a function of the presence of the bait motif, of the 
 #' partner motif, and of their interaction, together with smooth functions 

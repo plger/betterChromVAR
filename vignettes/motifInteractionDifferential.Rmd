@@ -254,13 +254,14 @@ low-count peaks (e.g. using `edgeR::filterByExpr`) before using these methods.
 For each motif, `peakLevelMotifTests` tests whether the peaks harboring the 
 motif change more (or less) between conditions than comparable peaks that do 
 not harbor it. We first run a differential accessibility analysis of the peaks 
-(here using `edgeR::voomLmFit`, but this could be any other method), and then provide 
+(here using `limma::voom`, but this could be any other method, e.g. `voomLmFit`), and then provide 
 its results to the function, along with the design matrix used to estimate the 
 correlation between peaks:
 
 ```{r}
 design <- model.matrix(~group, data=as.data.frame(colData(peakSE)))
-fit <- edgeR::voomLmFit(assay(peakSE), design)
+v <- limma::voom(assay(peakSE), design)
+fit <- limma::lmFit(v, design)
 dea <- limma::topTable(limma::eBayes(fit), coef=2, number=Inf, sort.by="none")
 pk <- peakLevelMotifTests(peakSE, dea, motifMatches, design=design, 
                           minCount=10)

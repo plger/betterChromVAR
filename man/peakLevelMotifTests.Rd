@@ -146,7 +146,8 @@ counts$group <- rep(LETTERS[1:2], each=5)
 # differential accessibility analysis of the peaks:
 library(limma)
 design <- model.matrix(~group, data=colData(counts))
-fit <- edgeR::voomLmFit(assay(counts), design)
+v <- voom(assay(counts), design)
+fit <- lmFit(v, design)
 dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
 # peak-level motif tests:
 peakLevelMotifTests(counts, dea, motifMatches, design=design, minCount=5)
