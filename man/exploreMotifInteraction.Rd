@@ -52,7 +52,8 @@ outside of the peak, see \code{\link{motifCoOccurence}}).}
 }
 \value{
 A SummarizedExperiment object of deviations for different types of
-interactions between the motifs.
+interactions between the motifs, with assays representing size-normalized
+deviations and z-scores.
 }
 \description{
 We compare deviations in sites that harbor a single of the two motifs, or

@@ -36,22 +36,23 @@ which accounts for differences in set size and sequencing depth), or
 A data.frame with, for each motif and contrast, the \code{difference} in
 interaction score between the groups, its moderated statistics, and the
 differences between groups in each of the sets (\code{diff.both},
-\code{diff.baitOnly}, \code{diff.partnerOnly}.
+\code{diff.baitOnly}, \code{diff.partnerOnly}, \code{diff.neither}).
 }
 \description{
-Discover motifs interacting with a bait motif, based on the betterChromVAR
-package.
+Discover motifs interacting with a bait motif based on deviations.
 }
 \details{
-For each partner motif, the deviations of the three disjoint sets of sites
-(bait and partner, bait only, partner only; see
+For each partner motif, the deviations of the four disjoint sets of sites
+(bait and partner, bait only, partner only, neither; see
 \code{\link{getInteractionsDeviations}}) are combined in each sample in an
 interaction score,
-\code{both - baitOnly - partnerOnly},
+\code{both - baitOnly - partnerOnly + neither},
 i.e. the extent to which the deviation at sites with both motifs differs from
 what would be expected if the bait and the partner acted in an additive
-fashion on the accessibility deviations. This score is then regressed on
-\code{group} (and \code{covar}) with limma.
+fashion on the accessibility deviations. Including the \code{neither} set makes
+the coefficients sum to zero, so that the contribution of the background,
+which depends on the size of the sets, cancels out. This score is then
+regressed on \code{group} (and \code{covar}).
 
 Note that the p-values are meant to be used for ranking rather than
 calibrated error rates. Moreover, since the classes of sites are aggregated,

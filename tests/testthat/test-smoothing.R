@@ -47,8 +47,17 @@ test_that("the finite-population variance matches a peak-level computation", {
   dev <- normalizeDevsForSize(dev)
   expect_equal(assay(dev, "norm"), 
                assay(dev, "z")*sqrt(median(neff)/neff), ignore_attr=TRUE)
+  # deviations corrected for the attenuation by the background
+  expect_equal(assay(dev, "norm.dev"), 
+               assay(dev, "deviations")/(neff/colSums(motifMatches)), 
+               ignore_attr=TRUE)
+  expect_lt(which(assayNames(dev)=="norm.dev"), which(assayNames(dev)=="norm"))
   # objects without Neff (e.g. from earlier versions) use N
   rowData(dev)$Neff <- NULL
+  # (and cannot get the deviations corrected)
+  d0 <- betterChromVAR(counts, motifMatches)
+  rowData(d0)$Neff <- NULL
+  expect_false("norm.dev" %in% assayNames(normalizeDevsForSize(d0)))
   expect_equal(assay(normalizeDevsForSize(dev), "norm"), 
                assay(dev, "z")*sqrt(median(rowData(dev)$N)/rowData(dev)$N),
                ignore_attr=TRUE)

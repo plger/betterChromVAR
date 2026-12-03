@@ -11,21 +11,17 @@ normalizeDevsForSize(dev)
 \code{\link{betterChromVAR}} or \code{\link{computeDeviationsAnalytic}}.}
 }
 \value{
-The \code{dev} object with an additional assay named 'norm'.
+The \code{dev} object with additional assays named 'norm.dev'
+(size-normalized deviations) and 'norm' (size-normalized z-scores).
 }
 \description{
-Normalizes the z-scores assay of a deviations object to make the scores
-comparable across motifs with different number of matches.
+Normalizes deviations to make them comparable across motifs with different
+number of matches.
 }
 \details{
-If a TF changes the accessibility of all its motif matches by the same
-relative amount, the z-score of its motif increases with the square root of
-the effective number of matches, \code{Neff} (see the \code{rowData} of the object).
-\code{Neff} is smaller than the number of matches \code{N} for motifs matching a large
-share of the peaks in the bins in which they are found, since the
-expectation of the cells is estimated from the same peaks. The z-scores are
-multiplied by \code{sqrt(median(Neff)/Neff)}. For objects without \code{Neff} (e.g.
-produced by earlier versions) \code{N} is used instead.
+The function normalizes the z-scores by the sqrt of the motif's effective
+number of peaks (Neff), and the deviations by a factor \code{a=Neff/N}, in order
+to remove trends only due to the motif's proportion of matches.
 }
 \examples{
 attach(getDummyData())

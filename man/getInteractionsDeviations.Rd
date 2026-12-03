@@ -35,12 +35,13 @@ of a bait motif, split according to whether they also harbor each of the
 other motifs.
 }
 \details{
-For each other motif (the 'partner'), three disjoint sets of sites are
+For each other motif (the 'partner'), four disjoint sets of sites are
 defined: the sites harboring both the bait and the partner (\code{both}), only the
-bait (\code{baitOnly}), or only the partner (\code{partnerOnly}). Deviations are
-computed for each, as well as for the bait motif as a whole. Because the sets
-are disjoint, their deviations can be compared without one containing the
-other. In addition to \code{deviations} and \code{z}, the returned object has a
+bait (\code{baitOnly}), only the partner (\code{partnerOnly}), or neither of the two
+(\code{neither}). Deviations are computed for each, as well as for the bait motif
+as a whole.
+
+In addition to \code{deviations} and \code{z}, the returned object has a
 \code{sd} assay, which is the standard deviation of the deviations under the null
 (i.e. \code{deviations/z}), and is used by \code{\link{discoverMotifInteractions}}
 to weight the observations.

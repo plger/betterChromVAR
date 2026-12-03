@@ -8,12 +8,14 @@ peakLevelMotifInteractions(
   se,
   annotation,
   bait,
-  group,
+  group = NULL,
   covar = c(),
+  dea = NULL,
+  design = NULL,
   minCount = 20,
   splineDF = 3,
-  adjustWidth = FALSE,
   vif = TRUE,
+  adjustWidth = FALSE,
   useAssay = "counts",
   lib.size = NULL,
   nthreads = NULL
@@ -32,10 +34,22 @@ assay (or \code{useAssay}), and optionally a \code{bias} column in its \code{row
 
 \item{group}{The column of \code{colData(se)} containing the experimental groups
 of interest. The column will be coerced to a factor, and all comparisons
-will be made relative to the first level of the factor.}
+will be made relative to the first level of the factor. Not used if \code{dea}
+is given.}
 
 \item{covar}{Optional columns of \code{colData(se)} containing covariates to
-correct for.}
+correct for. Not used if \code{dea} is given.}
+
+\item{dea}{Optional table of the results of a differential accessibility
+analysis of the peaks of \code{se} (or a named list of such tables, one for each
+contrast), as in \code{\link{peakLevelMotifTests}} (see there for the
+accepted formats). If given, the differential analysis is not performed
+internally, and \code{group} and \code{covar} are not needed.}
+
+\item{design}{Optional design matrix (with a row for each column of \code{se}) of
+the model used for the differential analysis \code{dea}. It is used to estimate
+the correlation between the peaks (see \code{vif}) from the residuals of the
+model, and is ignored if \code{dea} is not given.}
 
 \item{minCount}{The minimum number of peaks in each of the sets
 (bait and partner, bait only, partner only) for a motif to be considered.}
@@ -43,17 +57,23 @@ correct for.}
 \item{splineDF}{The degrees of freedom of the splines used to adjust for
 accessibility and bias (set to 0 to disable).}
 
+\item{vif}{Controls the inflation of the variance to account for the
+correlation between the peaks of a set. Either \code{TRUE} (default; the
+correlation is estimated from the data of \code{se}; if \code{dea} is given, this
+requires \code{design}, and otherwise the inflation is disabled), \code{FALSE} (no
+inflation), or a number between 0 and 1, which is the excess correlation
+assumed between the peaks of each set having at least one of the motifs.}
+
 \item{adjustWidth}{Logical; whether to additionally adjust for the (log-)
 width of the peaks (default FALSE), taken from \code{rowRanges(se)} (or from a
 \code{width} column of \code{rowData(se)}). See \code{\link{peakLevelMotifTests}}.}
 
-\item{vif}{Logical; whether to inflate the variance to account for the
-correlation between the peaks of a set (default TRUE).}
-
 \item{useAssay}{The assay containing the counts.}
 
 \item{lib.size}{Optional library sizes (default is the column sums of the
-counts), passed to \code{voomLmFit} (or \code{\link[limma]{voom}}).}
+counts), passed to \code{voomLmFit} (or \code{\link[limma]{voom}}), or used to
+compute the log-counts-per-million from which the correlation between
+peaks is estimated if \code{dea} is given.}
 
 \item{nthreads}{Either an integer scalar indicating the number of threads to
 use (the partners are distributed across them), or a \code{BiocParallelParam}
@@ -78,6 +98,9 @@ The differential accessibility between groups (log2-fold-change and its
 standard error) is first estimated for each peak using
 \code{voomLmFit} (falling back, for older limma version, to
 \code{\link[limma]{voom}}), with \code{group} and \code{covar} in the model.
+Alternatively, the results of any differential analysis can be given through
+\code{dea} (and \code{design}, for the estimation of the correlation between peaks),
+as in \code{\link{peakLevelMotifTests}}.
 For each partner motif and contrast, the log-fold-changes of all peaks
 are then modeled as a function of the presence of the bait motif, of the
 partner motif, and of their interaction, together with smooth functions
@@ -113,6 +136,14 @@ attach(getDummyData())
 counts$group <- rep(LETTERS[1:2], each=5)
 peakLevelMotifInteractions(counts, motifMatches, bait="motif1",
                            group="group", minCount=5)
+
+# equivalently, from the results of a user-made peak differential analysis:
+library(limma)
+design <- model.matrix(~group, data=colData(counts))
+fit <- lmFit(voom(assay(counts), design), design)
+dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
+peakLevelMotifInteractions(counts, motifMatches, bait="motif1", dea=dea,
+                           design=design, minCount=5)
 }
 \references{
 The FANTOM Consortium and the RIKEN Omics Science Center (2009) The

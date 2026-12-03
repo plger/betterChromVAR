@@ -94,7 +94,7 @@ sites harboring either motif.
 To this end, we first compute deviations for the GCR sites, split according to
 whether they also harbor each of the other motifs (`both`), or not (`baitOnly`),
 as well as for the sites that have the other motif but no GCR motif 
-(`partnerOnly`):
+(`partnerOnly`) and the sites that have neither of the two (`neither`):
 
 ```{r, message=FALSE}
 idev <- getInteractionsDeviations(peakSE, motifMatches, bait="GCR", minCount=10)
@@ -106,7 +106,9 @@ each partner motif, the interaction score is the difference between the
 deviation at sites with both motifs, and the sum of the deviations at sites with
 each of the motifs alone (i.e. what would be expected if the two motifs acted 
 independently and additively, thereby taking into account the response of the 
-partner's own sites). We then test how this score differs between groups:
+partner's own sites), plus the deviation at sites with neither motif. The latter
+serves as reference and effectively corrects for any set size effect. We
+then test how this score differs between groups:
 
 ```{r}
 res <- discoverMotifInteractions(idev, "group")
@@ -124,9 +126,9 @@ ggplot(res, aes(difference, -log10(adj.P.Val), size=overlap.N, label=motif)) +
 The `difference` column indicate by how much the response in the intersection 
 (e.g. in sites that have both the bait and its interacting motif) differs from 
 what is expected from the response in sites that have only one of the two 
-motifs, and the columns `diff.baitOnly`, `diff.partnerOnly` and `diff.both` 
-give the response in each set of sites. For example, since we established 
-earlier that the  treatment increases accessibility of GCR sites, and the 
+motifs, and the columns `diff.baitOnly`, `diff.partnerOnly`, `diff.neither` and 
+`diff.both` give the response in each set of sites. For example, since we saw 
+earlier that the treatment increases accessibility of GCR sites, and the 
 difference in the interaction with CTCFL is negative, we can conclude that 
 CTCFL appears to prevent GCR from having a positive impact. In contrast, sites 
 that have the JUND motif (in addition to GCR) appear to increase in 
@@ -175,14 +177,14 @@ dd <- do.call(rbind, lapply(names(didevs), \(mo){
   didev <- didevs[[mo]]
   d <- data.frame(feature=rep(row.names(didev), ncol(didev)),
                   group=rep(didev$group, each=nrow(didev)),
-                  norm=as.vector(SummarizedExperiment::assay(didev, "norm")))
+                  norm=as.vector(SummarizedExperiment::assay(didev, "norm.dev")))
   d$feature <- factor(d$feature, row.names(didev))
   d$query <- mo
   d
 }))
 ggplot(dd, aes(feature, norm)) + geom_hline(yintercept=0, linetype="dashed") + 
   geom_boxplot(aes(fill=group)) + facet_wrap(~query, scale="free") + 
-  theme_bw() + labs(x="Site type", y="Adjusted z-scores") + 
+  theme_bw() + labs(x="Site type", y="Normalized deviation") + 
   theme(axis.text.x=element_text(angle=90, hjust=1, vjust=0.5))
 ```
 
@@ -254,7 +256,7 @@ low-count peaks (e.g. using `edgeR::filterByExpr`) before using these methods.
 For each motif, `peakLevelMotifTests` tests whether the peaks harboring the 
 motif change more (or less) between conditions than comparable peaks that do 
 not harbor it. We first run a differential accessibility analysis of the peaks 
-(here using `limma::voom`, but this could be any other method, e.g. `voomLmFit`), and then provide 
+(here using `limma::voom`, but this could be any other method), and then provide 
 its results to the function, along with the design matrix used to estimate the 
 correlation between peaks:
 
@@ -269,7 +271,9 @@ head(pk[,c("motif","N","difference","P.Value","adj.P.Val")])
 ```
 
 Once more, the results indicate a strong response of the glucocorticoid receptor 
-(GCR) and the highly similar MCR motif, as expected.
+(GCR) and the highly similar MCR motif, as expected.^[Note that in our hands,
+this approach is not quite as powerful as deviation-based differential motif
+accessibility analysis.]
 
 ### Peak-level motif interactions
 
@@ -305,7 +309,7 @@ colnames(cmp1)[5:6] <- c("t.peaks", "FDR.peaks")
 ggplot(cmp1, aes(t.deviations, t.peaks, label=motif)) + 
   geom_hline(yintercept=0, linetype="dashed") + 
   geom_vline(xintercept=0, linetype="dashed") +
-  geom_point(aes(size=N), alpha=0.5) + geom_text(check_overlap=TRUE, vjust=-1) +
+  geom_point(aes(size=N), alpha=0.2) + geom_text(check_overlap=TRUE) +
   theme_bw() + labs(x="t-value (deviations)", y="t-value (peak-level)")
 ```
 
@@ -323,9 +327,9 @@ cmp2 <- merge(res[,c("motif","overlap.N","t","adj.P.Val")],
 ggplot(cmp2, aes(t.sample, t.peak, label=motif)) + 
   geom_hline(yintercept=0, linetype="dashed") + 
   geom_vline(xintercept=0, linetype="dashed") +
-  geom_point(aes(size=overlap.N), alpha=0.5) + 
-  geom_text(check_overlap=TRUE, vjust=-1) + theme_bw() + 
-  labs(x="t-value (sample-level)", y="t-value (peak-level)")
+  geom_point(aes(size=overlap.N), alpha=0.2) + 
+  geom_text(check_overlap=TRUE) + theme_bw() + 
+  labs(x="t-value (deviations-based)", y="t-value (peak-level)")
 ```
 Again the statistics are fairly strongly correlated. However, the 
 deviation-based approach is much more liberal: it 
@@ -362,8 +366,8 @@ rres <- discoverMotifInteractions(ridev, "group")
 rres2 <- peakLevelMotifInteractions(peakSE, rnd, bait="GCR", group="group")
 
 data.frame(approach=c("deviations", "peak-level"),
-           `% p<0.05`=c(sum(rres$P.Value<0.05),
-                                 sum(rres2$P.Value<0.05)), check.names=FALSE)
+           `% p<0.05`=c(sum(rres$P.Value<0.05), sum(rres2$P.Value<0.05)),
+           check.names=FALSE)
 ```
 
 Because these motifs have no true interaction with GCR, the proportion should 

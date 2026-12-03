@@ -17,12 +17,13 @@
 #'   `ridge` argument.
 #'
 #' @details
-#' For each other motif (the 'partner'), three disjoint sets of sites are
+#' For each other motif (the 'partner'), four disjoint sets of sites are
 #' defined: the sites harboring both the bait and the partner (`both`), only the
-#' bait (`baitOnly`), or only the partner (`partnerOnly`). Deviations are
-#' computed for each, as well as for the bait motif as a whole. Because the sets
-#' are disjoint, their deviations can be compared without one containing the
-#' other. In addition to `deviations` and `z`, the returned object has a
+#' bait (`baitOnly`), only the partner (`partnerOnly`), or neither of the two
+#' (`neither`). Deviations are computed for each, as well as for the bait motif
+#' as a whole.
+#'
+#' In addition to `deviations` and `z`, the returned object has a
 #' `sd` assay, which is the standard deviation of the deviations under the null
 #' (i.e. `deviations/z`), and is used by \code{\link{discoverMotifInteractions}}
 #' to weight the observations.
@@ -51,7 +52,8 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
   partners <- setdiff(colnames(annotation), bait)
   P <- annotation[,partners,drop=FALSE]*1
 
-  # three disjoint sets of sites for each partner:
+  # three disjoint sets of sites for each partner (the fourth, 'neither', is
+  # large and is built below, in chunks):
   both <- Diagonal(x=as.numeric(ab)) %*% P
   baitOnly <- sparseMatrix(i=rep(which(ab), length(partners)), x=1,
                            j=rep(seq_along(partners), each=nBait),
@@ -71,6 +73,19 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
                                                      each=length(partners))))
   dev <- betterChromVAR(se, moi, ...)
 
+  # sites with neither motif (reference set), in chunks of partners to limit
+  # the memory footprint; these are not decorrelated
+  args <- list(...)
+  args$ridge <- NULL
+  isNeither <- as.logical(!ab)
+  for(i in split(seq_along(partners), ceiling(seq_along(partners)/100))){
+    nei <- isNeither & !as.matrix(P[,keep[i],drop=FALSE]>0)
+    nei <- as(nei, "CsparseMatrix")
+    colnames(nei) <- paste0(partners[i], ".neither")
+    devN <- do.call(betterChromVAR, c(list(se, nei), args))
+    dev <- rbind(dev, devN)
+  }
+
   # null SD of the deviations (dev/z is exactly the ratio of the two scales)
   s <- abs(assay(dev, "deviations")/assay(dev, "z"))
   bad <- !is.finite(s) | s==0
@@ -85,11 +100,12 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
   tot <- MatrixGenerics::colSums(P[,keep,drop=FALSE])
   expected <- nBait*tot/nrow(annotation)
   jac <- as.numeric(.colOverlaps(P[,keep,drop=FALSE], ab, metric="jaccard"))
-  partner <- c(bait, rep(partners, 3))
+  partner <- c(bait, rep(partners, 4))
   m <- match(partner, partners)
+  setLabels <- c(names(sets), "neither")
   rowData(dev)$partner <- partner
-  rowData(dev)$set <- factor(c("bait", rep(names(sets), each=length(partners))),
-                             c("bait", names(sets)))
+  rowData(dev)$set <- factor(c("bait", rep(setLabels, each=length(partners))),
+                             c("bait", setLabels))
   # (unnamed, as the NA index of the bait would otherwise give NA names, which
   # break the display of the rowData)
   rowData(dev)$overlap.percentOfBait <- unname(round(100*(ov/nBait),2)[m])
@@ -97,42 +113,6 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
   rowData(dev)$overlap.log2Enr <- unname(log2(ov/expected)[m])
   rowData(dev)$isBait <- row.names(dev)==bait
   dev
-}
-
-#' .colOverlaps
-#'
-#' Computes pairwise overlap metric between columns (taken from epiwraps)
-#'
-#' @param x A logical matrix.
-#' @param y An optional nother logical matrix or vector. If NULL (default),
-#'   overlaps are computed between columns of `x`.
-#' @param metric Either 'overlap', 'jaccard', or 'overlapCoef'.
-#'
-#' @returns A matrix of pairwise metric values.
-#' @noRd
-.colOverlaps <- function(x, y=NULL, metric=c("overlap","jaccard","overlapCoef")){
-  metric <- match.arg(metric)
-  x <- as(x, "lMatrix")
-  ys <- xs <- colSums(x)
-  if(is.null(y)){
-    y <- x
-  }else{
-    if(is.vector(y)) y <- as.matrix(y)
-    y <- as(y, "lMatrix")
-    ys <- colSums(y)
-  }
-  intersections <- t(x) %*% as.matrix(y)
-  if(metric=="overlap"){
-    out <- intersections
-  }else if(metric=="overlapCoef"){
-    minSize <- outer(xs, ys, "min")
-    out <- intersections/minSize
-  }else{
-    unions <- outer(xs, ys, "+") - intersections
-    out <- intersections/unions
-  }
-  if(is(out, "dgeMatrix")) out <- as.matrix(out)
-  out
 }
 
 # design matrix from a group variable and covariates; the group coefficients
@@ -162,8 +142,7 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
 
 #' discoverMotifInteractions
 #'
-#' Discover motifs interacting with a bait motif, based on the betterChromVAR
-#' package.
+#' Discover motifs interacting with a bait motif based on deviations.
 #'
 #' @param dev A deviations SummarizedExperiment produced by
 #'   \code{\link{getInteractionsDeviations}}
@@ -182,15 +161,17 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
 #' @author Pierre-Luc Germain
 #'
 #' @details
-#' For each partner motif, the deviations of the three disjoint sets of sites
-#' (bait and partner, bait only, partner only; see
+#' For each partner motif, the deviations of the four disjoint sets of sites
+#' (bait and partner, bait only, partner only, neither; see
 #' \code{\link{getInteractionsDeviations}}) are combined in each sample in an
 #' interaction score,
-#' `both - baitOnly - partnerOnly`,
+#' `both - baitOnly - partnerOnly + neither`,
 #' i.e. the extent to which the deviation at sites with both motifs differs from
-#' what would be expected if the bait and the partner acted in an additive 
-#' fashion on the accessibility deviations. This score is then regressed on 
-#' `group` (and `covar`) with limma.
+#' what would be expected if the bait and the partner acted in an additive
+#' fashion on the accessibility deviations. Including the `neither` set makes 
+#' the coefficients sum to zero, so that the contribution of the background, 
+#' which depends on the size of the sets, cancels out. This score is then 
+#' regressed on `group` (and `covar`).
 #'
 #' Note that the p-values are meant to be used for ranking rather than 
 #' calibrated error rates. Moreover, since the classes of sites are aggregated, 
@@ -202,7 +183,7 @@ getInteractionsDeviations <- function(se, annotation, bait, minCount=20, ...){
 #' @returns A data.frame with, for each motif and contrast, the `difference` in
 #'   interaction score between the groups, its moderated statistics, and the
 #'   differences between groups in each of the sets (`diff.both`,
-#'   `diff.baitOnly`, `diff.partnerOnly`.
+#'   `diff.baitOnly`, `diff.partnerOnly`, `diff.neither`).
 #' @importFrom limma lmFit eBayes topTable
 #' @importFrom stats model.matrix as.formula
 #' @export
@@ -223,19 +204,21 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 
   dm <- .interactionDesign(colData(dev), group, covar)
   partners <- unique(rd$partner[!rd$isBait])
-  ix <- lapply(setNames(nm=c("both","baitOnly","partnerOnly")), \(st){
+  ix <- lapply(setNames(nm=c("both","baitOnly","partnerOnly","neither")), \(st){
     i <- which(rd$set==st)
     i[match(partners, rd$partner[i])]
   })
-  if(anyNA(unlist(ix))) stop("Some partner motifs lack one of the sets.")
+  if(anyNA(unlist(ix)))
+    stop("Some partner motifs lack one of the sets; `dev` should be the output ",
+         "of the current version of `getInteractionsDeviations`.")
 
   d <- assay(dev, "deviations")
   s2 <- assay(dev, "sd")^2
   # the interaction score and its (null) variance
   inter <- d[ix$both,,drop=FALSE] - d[ix$baitOnly,,drop=FALSE] -
-    d[ix$partnerOnly,,drop=FALSE]
+    d[ix$partnerOnly,,drop=FALSE] + d[ix$neither,,drop=FALSE]
   v <- s2[ix$both,,drop=FALSE] + s2[ix$baitOnly,,drop=FALSE] +
-    s2[ix$partnerOnly,,drop=FALSE]
+    s2[ix$partnerOnly,,drop=FALSE] + s2[ix$neither,,drop=FALSE]
   row.names(inter) <- row.names(v) <- partners
   w <- switch(weights,
               precision=(1/v)/stats::median(1/v),
@@ -243,8 +226,8 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 
   trend <- nrow(inter)>=20
   if(trend){
-    N <- rd$N[ix$both]
-    trend <- log(N)
+    # effective number of matches
+    trend <- log(rd$Neff[ix$both])
   }
   fit <- eBayes(lmFit(inter, dm$design, weights=w), trend=trend)
 
@@ -389,7 +372,7 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
   
   rhoAll <- 0
   corDesign <- dm$design
-  if(vif){
+  if(isTRUE(vif)){
     corDesign <- .corDesign(v$E, dm$design)
     rhoAll <- max(0, interGeneCorrelation(v$E, corDesign)$correlation)
   }
@@ -412,9 +395,19 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #'   `annotation`), for which to search for interacting motifs.
 #' @param group The column of `colData(se)` containing the experimental groups
 #'   of interest. The column will be coerced to a factor, and all comparisons
-#'   will be made relative to the first level of the factor.
+#'   will be made relative to the first level of the factor. Not used if `dea`
+#'   is given.
 #' @param covar Optional columns of `colData(se)` containing covariates to
-#'   correct for.
+#'   correct for. Not used if `dea` is given.
+#' @param dea Optional table of the results of a differential accessibility
+#'   analysis of the peaks of `se` (or a named list of such tables, one for each
+#'   contrast), as in \code{\link{peakLevelMotifTests}} (see there for the 
+#'   accepted formats). If given, the differential analysis is not performed 
+#'   internally, and `group` and `covar` are not needed.
+#' @param design Optional design matrix (with a row for each column of `se`) of
+#'   the model used for the differential analysis `dea`. It is used to estimate
+#'   the correlation between the peaks (see `vif`) from the residuals of the 
+#'   model, and is ignored if `dea` is not given.
 #' @param minCount The minimum number of peaks in each of the sets
 #'   (bait and partner, bait only, partner only) for a motif to be considered.
 #' @param splineDF The degrees of freedom of the splines used to adjust for
@@ -422,11 +415,17 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' @param adjustWidth Logical; whether to additionally adjust for the (log-)
 #'   width of the peaks (default FALSE), taken from `rowRanges(se)` (or from a 
 #'   `width` column of `rowData(se)`). See \code{\link{peakLevelMotifTests}}.
-#' @param vif Logical; whether to inflate the variance to account for the
-#'   correlation between the peaks of a set (default TRUE).
+#' @param vif Controls the inflation of the variance to account for the
+#'   correlation between the peaks of a set. Either `TRUE` (default; the 
+#'   correlation is estimated from the data of `se`; if `dea` is given, this 
+#'   requires `design`, and otherwise the inflation is disabled), `FALSE` (no 
+#'   inflation), or a number between 0 and 1, which is the excess correlation 
+#'   assumed between the peaks of each set having at least one of the motifs.
 #' @param useAssay The assay containing the counts.
 #' @param lib.size Optional library sizes (default is the column sums of the
-#'   counts), passed to `voomLmFit` (or \code{\link[limma]{voom}}).
+#'   counts), passed to `voomLmFit` (or \code{\link[limma]{voom}}), or used to
+#'   compute the log-counts-per-million from which the correlation between
+#'   peaks is estimated if `dea` is given.
 #' @param nthreads Either an integer scalar indicating the number of threads to
 #'   use (the partners are distributed across them), or a `BiocParallelParam` 
 #'   object. Results do not depend on it.
@@ -435,7 +434,10 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' The differential accessibility between groups (log2-fold-change and its
 #' standard error) is first estimated for each peak using 
 #' `voomLmFit` (falling back, for older limma version, to  
-#' \code{\link[limma]{voom}}), with `group` and `covar` in the model.
+#' \code{\link[limma]{voom}}), with `group` and `covar` in the model. 
+#' Alternatively, the results of any differential analysis can be given through
+#' `dea` (and `design`, for the estimation of the correlation between peaks), 
+#' as in \code{\link{peakLevelMotifTests}}.
 #' For each partner motif and contrast, the log-fold-changes of all peaks 
 #' are then modeled as a function of the presence of the bait motif, of the 
 #' partner motif, and of their interaction, together with smooth functions 
@@ -494,10 +496,19 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' counts$group <- rep(LETTERS[1:2], each=5)
 #' peakLevelMotifInteractions(counts, motifMatches, bait="motif1",
 #'                            group="group", minCount=5)
-peakLevelMotifInteractions <- function(se, annotation, bait, group, covar=c(),
-                                       minCount=20, splineDF=3, adjustWidth=FALSE, 
-                                       vif=TRUE, useAssay="counts", lib.size=NULL,
-                                       nthreads=NULL){
+#' 
+#' # equivalently, from the results of a user-made peak differential analysis:
+#' library(limma)
+#' design <- model.matrix(~group, data=colData(counts))
+#' fit <- lmFit(voom(assay(counts), design), design)
+#' dea <- topTable(eBayes(fit), coef=2, number=Inf, sort.by="none")
+#' peakLevelMotifInteractions(counts, motifMatches, bait="motif1", dea=dea,
+#'                            design=design, minCount=5)
+peakLevelMotifInteractions <- function(se, annotation, bait, group=NULL, 
+                                       covar=c(), dea=NULL, design=NULL,
+                                       minCount=20, splineDF=3, vif=TRUE, 
+                                       adjustWidth=FALSE, useAssay="counts", 
+                                       lib.size=NULL, nthreads=NULL){
   stopifnot(inherits(se, "SummarizedExperiment"))
   stopifnot(nrow(se)==nrow(annotation))
   stopifnot(length(bait)==1 && bait %in% colnames(annotation))
@@ -506,9 +517,24 @@ peakLevelMotifInteractions <- function(se, annotation, bait, group, covar=c(),
     annotation <- assay(annotation)
   }
   annotation <- drop0(as(annotation>0, "CsparseMatrix"))
-  dm <- .interactionDesign(colData(se), group, covar)
-
-  pl <- .peakLevelSetup(se, dm, splineDF, vif, useAssay, lib.size, adjustWidth)
+  if(is.null(dea)){
+    # differential accessibility analysis performed here
+    if(is.null(group)) stop("Either `group` or `dea` should be given.")
+    if(!is.null(design)) warning("`design` is ignored when `dea` is not given.")
+    dm <- .interactionDesign(colData(se), group, covar)
+    vif <- .checkVif(vif, TRUE)
+    pl <- .peakLevelSetup(se, dm, splineDF, vif, useAssay, lib.size, adjustWidth)
+    contrasts <- names(dm$coefs)
+  }else{
+    if(!is.null(group) || length(covar)>0)
+      warning("`group` and `covar` are ignored when `dea` is given.")
+    vif <- .checkVif(vif, !is.null(design))
+    inp <- .peakLevelInput(se, dea, annotation, design, splineDF, vif, useAssay,
+                           lib.size, adjustWidth)
+    pl <- inp$pl
+    annotation <- inp$annotation  # (peaks with invalid values are removed)
+    contrasts <- inp$contrasts
+  }
   v <- pl$v
   lfc <- pl$lfc
   vr <- pl$vr
@@ -529,15 +555,12 @@ peakLevelMotifInteractions <- function(se, annotation, bait, group, covar=c(),
     pp <- as.vector(annotation[,m])
     cell <- 1L + ab + 2L*pp  # 1: neither, 2: bait only, 3: partner only, 4: both
     X <- cbind(1, ab, pp, ab*pp, covs)
-    rho <- rep(0, 4)
-    if(vif) rho <- vapply(1:4, \(k) .excessCorrelation(v$E, pl$corDesign,
-                                                        which(cell==k), rhoAll),
-                          numeric(1))
+    rho <- .interactionRho(pl, cell, vif)
     n <- sum(cell==4L)
-    out <- lapply(seq_along(dm$coefs), \(i){
+    out <- lapply(seq_along(contrasts), \(i){
       r <- .peakMetaRegression(lfc[,i], vr[,i], X, cell, rho)
       se <- sqrt(diag(r$vcov))
-      data.frame(contrast=names(dm$coefs)[i], motif=m,
+      data.frame(contrast=contrasts[i], motif=m,
                  overlap.N=n, N.baitOnly=sum(cell==2L),
                  N.partnerOnly=sum(cell==3L),
                  difference=r$beta[4], se=se[4], t=r$beta[4]/se[4],
@@ -561,6 +584,16 @@ peakLevelMotifInteractions <- function(se, annotation, bait, group, covar=c(),
   res <- res[order(res$contrast, res$P.Value),]
   row.names(res) <- NULL
   res
+}
+
+# Excess correlation of the four types of peaks (1: neither motif, 2: bait only,
+# 3: partner only, 4: both). A number `vif` is the correlation assumed for the 
+# peaks having at least one of the motifs.
+.interactionRho <- function(pl, cell, vif){
+  if(isFALSE(vif)) return(rep(0, 4))
+  if(is.numeric(vif)) return(c(0, rep(vif, 3)))
+  vapply(1:4, \(k) .excessCorrelation(pl$v$E, pl$corDesign, which(cell==k),
+                                      pl$rhoAll), numeric(1))
 }
 
 #' exploreMotifInteraction
@@ -595,7 +628,8 @@ peakLevelMotifInteractions <- function(se, annotation, bait, group, covar=c(),
 #' @author Pierre-Luc Germain
 #'
 #' @returns A SummarizedExperiment object of deviations for different types of
-#'   interactions between the motifs.
+#'   interactions between the motifs, with assays representing size-normalized
+#'   deviations and z-scores.
 #'
 #' @details
 #' Motif pairs are split according to the distance between their centers
@@ -640,6 +674,8 @@ exploreMotifInteraction <- function(counts, motifs, genome, bg=NULL,
   }else{
     dev <- computeDeviationsAnalytic(counts, bg, moi, ...)
   }
-  normalizeDevsForSize(dev)
+  dev <- normalizeDevsForSize(dev)
+  assays(dev) <- assays(dev)[setdiff(assayNames(dev), c("deviations","z"))]
+  dev
 }
 

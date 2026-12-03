@@ -1,3 +1,8 @@
+# betterChromVAR (2.1.3)
+
+## Changes
+* Improved set-size normalization and deviation-based interaction analyzes
+
 # betterChromVAR 1.99.4
 
 ## Changes

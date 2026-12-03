@@ -14,6 +14,42 @@
   tcrossprod(x, mapMat)
 }
 
+#' .colOverlaps
+#'
+#' Computes pairwise overlap metric between columns (taken from epiwraps)
+#'
+#' @param x A logical matrix.
+#' @param y An optional nother logical matrix or vector. If NULL (default),
+#'   overlaps are computed between columns of `x`.
+#' @param metric Either 'overlap', 'jaccard', or 'overlapCoef'.
+#'
+#' @returns A matrix of pairwise metric values.
+#' @noRd
+.colOverlaps <- function(x, y=NULL, metric=c("overlap","jaccard","overlapCoef")){
+  metric <- match.arg(metric)
+  x <- as(x, "lMatrix")
+  ys <- xs <- colSums(x)
+  if(is.null(y)){
+    y <- x
+  }else{
+    if(is.vector(y)) y <- as.matrix(y)
+    y <- as(y, "lMatrix")
+    ys <- colSums(y)
+  }
+  intersections <- t(x) %*% as.matrix(y)
+  if(metric=="overlap"){
+    out <- intersections
+  }else if(metric=="overlapCoef"){
+    minSize <- outer(xs, ys, "min")
+    out <- intersections/minSize
+  }else{
+    unions <- outer(xs, ys, "+") - intersections
+    out <- intersections/unions
+  }
+  if(is(out, "dgeMatrix")) out <- as.matrix(out)
+  out
+}
+
 #' getExpectation
 #' 
 #' Computes expected counts (a glorified rowMeans)
@@ -244,24 +280,20 @@ addGCBias <- function(object, genome){
 
 #' normalizeDevsForSize
 #' 
-#' Normalizes the z-scores assay of a deviations object to make the scores 
-#' comparable across motifs with different number of matches.
-#' 
-#' @details
-#' If a TF changes the accessibility of all its motif matches by the same 
-#' relative amount, the z-score of its motif increases with the square root of
-#' the effective number of matches, `Neff` (see the `rowData` of the object).
-#' `Neff` is smaller than the number of matches `N` for motifs matching a large 
-#' share of the peaks in the bins in which they are found, since the 
-#' expectation of the cells is estimated from the same peaks. The z-scores are 
-#' multiplied by `sqrt(median(Neff)/Neff)`. For objects without `Neff` (e.g. 
-#' produced by earlier versions) `N` is used instead.
+#' Normalizes deviations to make them comparable across motifs with different 
+#' number of matches.
 #'
-#' @param dev A SummarizedExperiment object as produced by 
+#' @param dev A SummarizedExperiment object as produced by
 #'   \code{\link{betterChromVAR}} or \code{\link{computeDeviationsAnalytic}}.
 #'
-#' @returns The `dev` object with an additional assay named 'norm'.
+#' @returns The `dev` object with additional assays named 'norm.dev' 
+#'   (size-normalized deviations) and 'norm' (size-normalized z-scores).
 #' @export
+#' 
+#' @details
+#' The function normalizes the z-scores by the sqrt of the motif's effective 
+#' number of peaks (Neff), and the deviations by a factor `a=Neff/N`, in order
+#' to remove trends only due to the motif's proportion of matches.
 #'
 #' @examples
 #' attach(getDummyData())
@@ -271,8 +303,13 @@ addGCBias <- function(object, genome){
 normalizeDevsForSize <- function(dev){
   stopifnot(inherits(dev, "SummarizedExperiment"))
   stopifnot("z" %in% assayNames(dev))
-  N <- rowData(dev)$Neff
-  if(is.null(N)) N <- rowData(dev)$N
+  rd <- rowData(dev)
+  if("deviations" %in% assayNames(dev) && !is.null(rd$Neff)){
+    # attenuation of the deviations by the overlap with the background
+    assay(dev, "norm.dev") <- assay(dev, "deviations")/(rd$Neff/rd$N)
+  }
+  N <- rd$Neff
+  if(is.null(N)) N <- rd$N
   stopifnot(!is.null(N))
   assay(dev, "norm") <- assay(dev, "z")*sqrt(median(N)/N)
   dev

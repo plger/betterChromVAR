@@ -14,13 +14,15 @@ local({
   test_that("getInteractionsDeviations defines disjoint sets", {
     rd <- rowData(idev)
     expect_equal(sort(unique(as.character(rd$set))),
-                 c("bait","baitOnly","both","partnerOnly"))
+                 c("bait","baitOnly","both","neither","partnerOnly"))
     p <- "JUND"
     a <- assay(motifMatches)>0
-    n <- rd$N[match(paste0(p, c(".both",".baitOnly",".partnerOnly")),
-                    row.names(idev))]
+    n <- rd$N[match(paste0(p, c(".both",".baitOnly",".partnerOnly",
+                               ".neither")), row.names(idev))]
     expect_equal(n, c(sum(a[,"GCR"] & a[,p]), sum(a[,"GCR"] & !a[,p]),
-                      sum(!a[,"GCR"] & a[,p])))
+                      sum(!a[,"GCR"] & a[,p]), sum(!a[,"GCR"] & !a[,p])))
+    # the four sets partition the peaks
+    expect_equal(sum(n), nrow(a))
     # null sd is dev/z
     i <- which(row.names(idev)=="JUND.both")
     expect_equal(assay(idev,"sd")[i,],
@@ -47,14 +49,15 @@ local({
     expect_s3_class(res, "data.frame")
     expect_true(all(c("contrast","motif","difference","P.Value","adj.P.Val",
                       "overlap.N","diff.both","diff.baitOnly",
-                      "diff.partnerOnly") %in% colnames(res)))
+                      "diff.partnerOnly","diff.neither") %in% colnames(res)))
     expect_true(all(res$adj.P.Val >= 0 & res$adj.P.Val <= 1))
     expect_false(is.unsorted(res$P.Value))
     expect_setequal(res$motif, setdiff(unique(rowData(idev)$partner), "GCR"))
     # the interaction is (approximately, since the sets are weighted 
     # differently) the difference between the response of the sets
     expect_gt(cor(res$difference,
-                  res$diff.both-res$diff.baitOnly-res$diff.partnerOnly), 0.9)
+                  res$diff.both-res$diff.baitOnly-res$diff.partnerOnly+
+                    res$diff.neither), 0.9)
     # the response of the bait's own sites is positive (GCR activation)
     expect_true(median(res$diff.baitOnly)>0)
   })
@@ -76,9 +79,29 @@ local({
     expect_equal(length(unique(res$contrast)), 2L)
   })
 
+  test_that("the interaction score does not depend on the size of the bait", {
+    # noise-free counts with a relative change at the sites of a large bait only
+    # (no interaction): the score should be small relative to the response
+    cn <- assay(peakSE, "counts")
+    mu0 <- outer(rowMeans(sweep(cn, 2, colSums(cn)/mean(colSums(cn)), "/")),
+                 colSums(cn)/mean(colSums(cn)))
+    trt <- peakSE$group==levels(factor(peakSE$group))[2]
+    ab <- as.numeric(assay(motifMatches)[,"CTCFL"]>0)
+    se <- peakSE
+    assay(se, "counts") <- mu0*(1+0.05*outer(ab, as.numeric(trt)))
+    se$depth <- colSums(assay(se, "counts"))
+    d <- getInteractionsDeviations(se, motifMatches, bait="CTCFL", minCount=20)
+    res <- discoverMotifInteractions(d, "group")
+    inter <- with(res, diff.both-diff.baitOnly-diff.partnerOnly+diff.neither)
+    expect_lt(median(abs(inter))/median(res$diff.baitOnly), 0.1)
+  })
+
   test_that("discoverMotifInteractions rejects objects from older versions", {
     old <- idev
     assay(old, "sd") <- NULL
+    expect_error(discoverMotifInteractions(old, "group"), "getInteractionsDev")
+    # objects without the 'neither' sets (3-set version)
+    old <- idev[rowData(idev)$set!="neither",]
     expect_error(discoverMotifInteractions(old, "group"), "getInteractionsDev")
   })
 
@@ -200,14 +223,15 @@ local({
   data("NR3C1example", package="betterChromVAR", envir=environment())
   
   # differential accessibility analysis of the peaks
-  .dea <- function(se){
+  .dea <- function(se, lib.size=NULL){
     design <- model.matrix(~group, data=colData(se))
     voomLmFit <- .findVoomLmFit()
     if(!is.null(voomLmFit)){
-      fit <- voomLmFit(as.matrix(assay(se)), design, plot=FALSE)
+      fit <- voomLmFit(as.matrix(assay(se)), design, lib.size=lib.size, 
+                       plot=FALSE)
     }else{
       v <- suppressMessages(limma::voom(as.matrix(assay(se)), design, 
-                                        plot=FALSE))
+                                        lib.size=lib.size, plot=FALSE))
       fit <- limma::lmFit(v, design)
     }
     fit <- limma::eBayes(fit)
@@ -282,6 +306,49 @@ local({
     expect_true(all(abs(res$difference[res$motif!="rnd"])<0.3))
   })
   
+  test_that("peakLevelMotifInteractions accepts the results of a differential analysis", {
+    # (the internal analysis uses the depth of the object as library size)
+    dd <- .dea(peakSE, lib.size=peakSE$depth)
+    ref <- peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR",
+                                      group="group", minCount=10, vif=FALSE)
+    # the correlation between peaks requires the design
+    expect_message(r0 <- peakLevelMotifInteractions(peakSE, motifMatches, 
+                         bait="GCR", dea=dd$dea, minCount=10), "design")
+    expect_equal(unique(r0$contrast), "contrast")
+    expect_equal(r0[,colnames(r0)!="contrast"], ref[,colnames(ref)!="contrast"])
+    r1 <- peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR", 
+                                     dea=dd$dea, design=dd$design, minCount=10)
+    r1 <- r1[match(ref$motif, r1$motif),]
+    expect_true(all(r1$se>=ref$se-1e-12) && any(r1$se>ref$se))
+    expect_equal(r1$difference, ref$difference)
+    # a fixed excess correlation (with and without the internal analysis)
+    r3 <- peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR", 
+                                     dea=dd$dea, minCount=10, vif=0.05)
+    r3 <- r3[match(ref$motif, r3$motif),]
+    expect_true(all(r3$se>=ref$se-1e-12) && any(r3$se>ref$se))
+    r4 <- peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR", 
+                                     group="group", minCount=10, vif=0.05)
+    r4 <- r4[match(ref$motif, r4$motif),]
+    expect_equal(r4$se, r3$se, tolerance=1e-6)
+    expect_error(peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR",
+                                            dea=dd$dea, vif=2))
+    # peaks with invalid values are ignored
+    tb <- dd$dea
+    tb$logFC[1:20] <- NA
+    expect_message(r5 <- peakLevelMotifInteractions(peakSE, motifMatches, 
+                           bait="GCR", dea=tb, minCount=10, vif=FALSE), "ignored")
+    expect_s3_class(r5, "data.frame")
+    # arguments
+    expect_error(peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR"),
+                 "group")
+    expect_warning(peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR",
+                      group="group", dea=dd$dea, minCount=10, vif=FALSE), 
+                   "ignored")
+    expect_warning(peakLevelMotifInteractions(peakSE, motifMatches, bait="GCR",
+                      group="group", design=dd$design, minCount=10, vif=FALSE), 
+                   "ignored")
+  })
+
   test_that("peakLevelMotifTests handles the different formats of tables", {
     tb <- d$dea
     tb$bias <- rowData(peakSE)$bias
