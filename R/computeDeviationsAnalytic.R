@@ -120,6 +120,8 @@ computeDeviationsAnalytic <- function(object, background, annotations,
   d <- data.frame(N=Matrix::colSums(annotations),
                   Neff=.effectiveN(annotations, background,
                                    background@expectation, fpc, st=st),
+                  attenuation=.attenuation(annotations, background,
+                                           background@expectation, st=st),
                   total=a$total)
 
   if("variability" %in% compute){

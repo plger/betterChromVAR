@@ -252,13 +252,32 @@ addGCBias <- function(object, genome){
 .effectiveN <- function(annotations, background, expectation, fpc=TRUE,
                         st=NULL){
   if(is.null(st)) st <- .fpcStats(annotations, background)
+  ss <- .signalStats(annotations, background, expectation, st)
+  variance <- colSums(ss$Eb * (if(isTRUE(fpc)) st$coef else st$N))
+  colSums(st$N) * ss$signal^2 / (variance * ss$X)
+}
+
+# Attenuation of the deviations of each motif: the fraction of the expected
+# signal of the motif's peaks that is not absorbed by the expectation, which is
+# estimated from the same peaks. A same relative change in all of the motif's
+# peaks gives a deviation attenuated by signal/X (see .effectiveN; unlike Neff,
+# this does not depend on the variance, hence on the finite-population
+# correction). With an even spread of the motif's peaks across bins, it is
+# 1-N/P.
+.attenuation <- function(annotations, background, expectation, st=NULL){
+  if(is.null(st)) st <- .fpcStats(annotations, background)
+  ss <- .signalStats(annotations, background, expectation, st)
+  ss$signal/ss$X
+}
+
+# Quantities shared by .effectiveN and .attenuation: the expected count per
+# peak around each bin (Eb), X = sum_b E_b N_b and signal = sum_b E_b (A2_b -
+# g_b N_b).
+.signalStats <- function(annotations, background, expectation, st){
   bin2peak <- sparseMatrix(i=background@peak2bin, j=seq_along(background@peak2bin),
                            dims=c(length(background@binDensity), nrow(annotations)))
   Eb <- as.numeric(background@binBinProbs %*% (bin2peak %*% expectation))
-  X <- colSums(Eb * st$N)
-  signal <- colSums(Eb * (st$A2 - st$g*st$N))
-  variance <- colSums(Eb * (if(isTRUE(fpc)) st$coef else st$N))
-  colSums(st$N) * signal^2 / (variance * X)
+  list(Eb=Eb, X=colSums(Eb * st$N), signal=colSums(Eb * (st$A2 - st$g*st$N)))
 }
 
 .groupingInput <- function(grouping, object, fillNULL=FALSE){
@@ -291,9 +310,10 @@ addGCBias <- function(object, genome){
 #' @export
 #' 
 #' @details
-#' The function normalizes the z-scores by the sqrt of the motif's effective 
-#' number of peaks (Neff), and the deviations by a factor `a=Neff/N`, in order
-#' to remove trends only due to the motif's proportion of matches.
+#' The function normalizes the z-scores by the sqrt of the motif's effective
+#' number of peaks (`Neff`), and the deviations by the factor by which they are
+#' attenuated (in most circumstances, `Neff/N`), in order to remove trends only
+#' due to the motif's proportion of matches.
 #'
 #' @examples
 #' attach(getDummyData())
@@ -304,9 +324,11 @@ normalizeDevsForSize <- function(dev){
   stopifnot(inherits(dev, "SummarizedExperiment"))
   stopifnot("z" %in% assayNames(dev))
   rd <- rowData(dev)
-  if("deviations" %in% assayNames(dev) && !is.null(rd$Neff)){
+  a <- rd$attenuation
+  if(is.null(a) && !is.null(rd$Neff)) a <- rd$Neff/rd$N  # earlier versions
+  if("deviations" %in% assayNames(dev) && !is.null(a)){
     # attenuation of the deviations by the overlap with the background
-    assay(dev, "norm.dev") <- assay(dev, "deviations")/(rd$Neff/rd$N)
+    assay(dev, "norm.dev") <- assay(dev, "deviations")/a
   }
   N <- rd$Neff
   if(is.null(N)) N <- rd$N

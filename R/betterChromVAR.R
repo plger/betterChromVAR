@@ -138,6 +138,8 @@ betterChromVAR <- function(object, annotations, grouping=NULL, nthreads=NULL,
 
   d <- cbind(data.frame(N=colSums(annotations),
                         Neff=.effectiveN(annotations, bg, expectation, fpc, st=st),
+                        attenuation=.attenuation(annotations, bg, expectation, 
+                                                 st=st),
                         total=res$total),
              computeMotifVariability(res$z))
 

@@ -129,7 +129,9 @@ computeDeviationsWeighted <- function(weightedMotifCounts, unweightedPeakCounts,
   if(!isTRUE(retSE)) return(a)
     
   d <- data.frame(N=Matrix::colSums(annotations),
-                  Neff=.effectiveN(annotations, bg, bg@expectation, fpc, st=st))
+                  Neff=.effectiveN(annotations, bg, bg@expectation, fpc, st=st),
+                  attenuation=.attenuation(annotations, bg, bg@expectation, 
+                                           st=st))
   
   .packageDevSE(a, SummarizedExperiment(list(), colData=CD),motifCD, d)
 }

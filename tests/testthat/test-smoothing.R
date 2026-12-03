@@ -47,18 +47,37 @@ test_that("the finite-population variance matches a peak-level computation", {
   dev <- normalizeDevsForSize(dev)
   expect_equal(assay(dev, "norm"), 
                assay(dev, "z")*sqrt(median(neff)/neff), ignore_attr=TRUE)
-  # deviations corrected for the attenuation by the background
-  expect_equal(assay(dev, "norm.dev"), 
-               assay(dev, "deviations")/(neff/colSums(motifMatches)), 
+  # attenuation of the deviations, from the peak level (this is the signal, 
+  # which does not depend on the variance)
+  att <- sapply(seq_len(ncol(motifMatches)), function(m){
+    a <- motifMatches[,m]; cq <- a - st$g[b,m]
+    sum(a*cq*Eb[b]) / sum(a*Eb[b])
+  })
+  expect_equal(unname(betterChromVAR:::.attenuation(motifMatches, bg, 
+                                                    bg@expectation)), att)
+  expect_equal(rowData(dev)$attenuation, att, ignore_attr=TRUE)
+  # deviations corrected for it
+  expect_equal(assay(dev, "norm.dev"), assay(dev, "deviations")/att,
                ignore_attr=TRUE)
   expect_lt(which(assayNames(dev)=="norm.dev"), which(assayNames(dev)=="norm"))
-  # objects without Neff (e.g. from earlier versions) use N
+  # unlike Neff, it does not depend on the finite-population correction
+  dev0 <- betterChromVAR(counts, motifMatches, fpc=FALSE)
+  expect_equal(rowData(dev0)$attenuation, rowData(dev)$attenuation)
+  expect_true(all(rowData(dev0)$Neff < rowData(dev)$Neff))
+  # objects from earlier versions (without it) use Neff/N
+  d1 <- dev
+  rowData(d1)$attenuation <- NULL
+  expect_equal(assay(normalizeDevsForSize(d1), "norm.dev"), 
+               assay(dev, "deviations")/(neff/colSums(motifMatches)), 
+               ignore_attr=TRUE)
+  # objects without Neff (e.g. from earlier versions) use N, and cannot get
+  # the deviations corrected
+  d2 <- betterChromVAR(counts, motifMatches)
+  rowData(d2)$Neff <- NULL
+  rowData(d2)$attenuation <- NULL
+  expect_false("norm.dev" %in% assayNames(normalizeDevsForSize(d2)))
   rowData(dev)$Neff <- NULL
-  # (and cannot get the deviations corrected)
-  d0 <- betterChromVAR(counts, motifMatches)
-  rowData(d0)$Neff <- NULL
-  expect_false("norm.dev" %in% assayNames(normalizeDevsForSize(d0)))
-  expect_equal(assay(normalizeDevsForSize(dev), "norm"), 
+  expect_equal(assay(normalizeDevsForSize(dev), "norm"),
                assay(dev, "z")*sqrt(median(rowData(dev)$N)/rowData(dev)$N),
                ignore_attr=TRUE)
 })

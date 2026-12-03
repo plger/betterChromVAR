@@ -156,6 +156,7 @@ computeDeviationsFromKNN <- function(object, cBg, annotations, l=1,
   }
   rm(WA_corrected, Wt, wc)
   Neff <- Matrix::colSums(annotations) * signal^2 / (varPeakMeans * xW)
+  attenuation <- signal/xW
   gc()
   
   # Peak-level variance V_q (variance of the counts of the neighbors of each 
@@ -204,6 +205,7 @@ computeDeviationsFromKNN <- function(object, cBg, annotations, l=1,
                             colData=colData(object), metadata=metadata(object))
   rowData(o)$N <- Matrix::colSums(annotations)
   rowData(o)$Neff <- Neff
+  rowData(o)$attenuation <- attenuation
   
   return(o)
 }
