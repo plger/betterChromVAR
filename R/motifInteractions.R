@@ -489,7 +489,7 @@ discoverMotifInteractions <- function(dev, group, covar=c(), global=FALSE,
 #' @importFrom limma voom lmFit eBayes interGeneCorrelation
 #' @importFrom BiocParallel bplapply bpnworkers
 #' @importFrom splines ns
-#' @importFrom stats p.adjust pt model.matrix ave
+#' @importFrom stats p.adjust pt model.matrix ave lm.fit
 #' @export
 #' @examples
 #' attach(getDummyData())
@@ -640,6 +640,7 @@ peakLevelMotifInteractions <- function(se, annotation, bait, group=NULL,
 #' peak or within `maxDist`). Peaks with both motifs but at a distance that
 #' falls outside of the range of distances are in neither of these sets. If the
 #' distances are heavily tied, fewer than `nDistQuantiles` bins are returned.
+#' @importFrom SummarizedExperiment assays assays<-
 #' @export
 exploreMotifInteraction <- function(counts, motifs, genome, bg=NULL,
                                     nDistQuantiles=5L, maxDist=500L,

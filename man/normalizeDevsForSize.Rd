@@ -21,14 +21,8 @@ number of matches.
 \details{
 The function normalizes the z-scores by the sqrt of the motif's effective
 number of peaks (\code{Neff}), and the deviations by the factor by which they are
-attenuated (\code{attenuation}; see the \code{rowData} of the object), in order to
-remove trends only due to the motif's proportion of matches. The attenuation
-is the fraction of the expected signal of the motif's peaks that is not
-absorbed by the expectation, which is estimated from the same peaks. Unlike
-\code{Neff}, it does not depend on the null variance (hence on the
-finite-population correction). For objects produced by earlier versions,
-which lack it, \code{Neff/N} is used instead, which is equivalent for binary
-matches with the default finite-population correction.
+attenuated (in most circumstances, \code{Neff/N}), in order to remove trends only
+due to the motif's proportion of matches.
 }
 \examples{
 attach(getDummyData())
