@@ -9,7 +9,7 @@ getBackgroundKNN(
   expectation = NULL,
   bias = NULL,
   k = 50,
-  weights = c("linear", "poly", "none"),
+  weights = c("none", "linear", "poly"),
   pseudo = 0.1,
   ...
 )
@@ -27,7 +27,7 @@ consider (one per column), with the same nrow as \code{se}.}
 \item{k}{Number of nearest neighbors to use.}
 
 \item{weights}{How to weigh the different bias dimensions. If "none", they
-will not be re-weighted. If 'linear' (default), they are weighted by the
+will not be re-weighted (default). If 'linear', they are weighted by the
 absolute Pearson correlation with the over-dispersion. If "poly", by the
 R^2 of a 2nd degree polynomial fit of the over-dispersion.}
 

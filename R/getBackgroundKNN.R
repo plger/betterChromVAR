@@ -13,7 +13,7 @@
 #' @param k Number of nearest neighbors to use.
 #' @param pseudo Pseudocount for log transformation.
 #' @param weights How to weigh the different bias dimensions. If "none", they
-#'   will not be re-weighted. If 'linear' (default), they are weighted by the
+#'   will not be re-weighted (default). If 'linear', they are weighted by the
 #'   absolute Pearson correlation with the over-dispersion. If "poly", by the 
 #'   R^2 of a 2nd degree polynomial fit of the over-dispersion.
 #' @param ... Passed to \code{\link[BiocNeighbors]{findKNN}}. 
@@ -29,7 +29,7 @@
 #' SE <- getDummyData()$counts
 #' bg <- getBackgroundKNN(SE)
 getBackgroundKNN <- function(se, expectation=NULL, bias=NULL, k=50,
-                                    weights=c("linear","poly","none"), 
+                                    weights=c("none","linear","poly"), 
                                     pseudo=0.1, ...){
   weights <- match.arg(weights)
   stopifnot(.isSElike(se))
