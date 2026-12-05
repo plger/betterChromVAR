@@ -1,19 +1,16 @@
 #' computeDeviationsFromKNNbg
 #' 
-#' Computes analytical deviations using a nearest-neighbor background matrix 
-#' while optionally excluding peaks containing the target motif from its own 
-#' background pool.
-#' 
+#' Computes analytical deviations using a nearest-neighbor background matrix.
+#'
 #' @param object A SummarizedExperiment or sparse matrix of counts.
 #' @param cBg The peak-by-peak sparse kNN matrix, as produced by 
 #'  \code{\link{getBackgroundKNN}}.
 #' @param annotations Peak annotation (sparse) matrix, with motifs as columns,
 #'    or a SummarizedExperiment containing this in the first assay. Values 
 #'    should be either logical or between 0 and 1.
-#' @param l Lambda parameter determining the weight by which background peaks
-#'   containing the foreground motif are scaled in relative importance. Set to 
-#'   1 to treat them normally (default), to 0 to exclude them entirely 
-#'   (potentially unstable, a small value such as `0.1` is instead recommended).
+#' @param l Deprecated and ignored: the soft masking of the background peaks
+#'   containing the foreground motif has been disabled, because the default
+#'   `fpc=TRUE` handles this better.
 #' @param chunkSize Number of cells to process simultaneously. Increasing this
 #'   will increase speed, but also memory consumption.
 #' @param fpc Logical; whether to correct the null variance used for the 
@@ -25,11 +22,9 @@
 #' 
 #' @details
 #' This method combines the analytic strategy used by `betterChromVAR` with 
-#' Ruochi Zhang's approach to use a continuous, multidimensional background 
-#' space instead of background bins. If `l<1` it downweighs (multiplying them
-#' by `l`) peaks harboring the tested motif from the corresponding motif's 
-#' background.
-#' 
+#' Ruochi Zhang's approach to use a continuous, multidimensional background
+#' space instead of background bins.
+#'
 #' @return A SummarizedExperiment with 'deviations' and 'z' assays. If overall
 #'   motif variability and their significance are additionally needed, see 
 #'   \code{\link{computeMotifVariability}}.
@@ -42,11 +37,14 @@
 #' dev <- computeDeviationsFromKNN(object=counts, cBg=bg,
 #'                                 annotations=motifMatches)
 #' dev
-computeDeviationsFromKNN <- function(object, cBg, annotations, l=1, 
+computeDeviationsFromKNN <- function(object, cBg, annotations, l=NULL,
                                      chunkSize=1000, fpc=TRUE, verbose=TRUE){
+  if(!is.null(l))
+    warning("`l` is deprecated and ignored: the soft masking of the background ",
+            "has been disabled, because the default `fpc=TRUE` handles this ",
+            "better.", call.=FALSE)
   stopifnot(nrow(object) == nrow(annotations))
-  stopifnot(l>=0 & l<=1)
-  
+
   if(.isSElike(object)){
     counts <- assay(object, "counts")
     depth <- object$depth
@@ -68,57 +66,9 @@ computeDeviationsFromKNN <- function(object, cBg, annotations, l=1,
   W <- as(Matrix::t(annotations), "dMatrix")
   k <- Matrix::rowSums(cBg)
   
-  if(!is.null(l) && l < 1) {
-    if(l > 0){
-      if(verbose)
-        message("Computing projections with soft motif suppression ",
-                "(lambda=", l, ")")
-      
-      # convert NN to triplet format
-      idx_mat <- Matrix::summary(W)
-      x <- idx_mat[,3]
-      idx_mat <- as.matrix(idx_mat[,1:2])
-      
-      # S[m, p] is the number of peak p's neighbors that contain motif m
-      S <- W %*% Matrix::t(cBg)
-      
-      motifNeighbors <- S[idx_mat]
-
-      # non-motif containing NNs (denominator)
-      denom <- (k[idx_mat[,2]] - motifNeighbors) + (l * motifNeighbors)
-      denom[denom <= 0] <- 1 
-      
-      # regularized weight matrix
-      W2 <- Matrix::sparseMatrix(
-        i = idx_mat[,1],
-        j = idx_mat[,2],
-        x = x/denom,
-        dims = c(nMotifs, nrow(object))
-      )
-      
-      # apply the soft penalty on motif-containing NNs and compute projections
-      WA_raw <- W2 %*% cBg
-      WA_corrected <- WA_raw - ((1 - l) * (WA_raw * W))
-      rm(WA_raw, idx_mat, W2)
-      
-    } else {
-      if(verbose)
-        message("Computing associative projections with strict motif exclusion")
-      
-      # Calculate fraction of neighbors containing the motif for each peak (M x N)
-      denom <- 1 - as.matrix((W %*% Matrix::t(cBg)) %*% Matrix::Diagonal(x=1/k))
-      denom[denom <= 0] <- 1 
-      
-      # Compute background mapping and mask out peaks containing the motif
-      W2 <- W %*% Matrix::Diagonal(x = 1/k)
-      WA_corrected <- ((W2 / denom) %*% cBg) * (1 - W)
-      rm(W2)
-    }
-    
-  } else {
-    #if(verbose) message("Computing associative projections")
-    WA_corrected <- (W %*% Matrix::Diagonal(x = 1/k)) %*% cBg
-  }
+  # background expectation of each motif: sum, over its peaks, of the mean
+  # count of the neighbors of the peak
+  WA_corrected <- (W %*% Matrix::Diagonal(x = 1/k)) %*% cBg
   
   if(verbose) message("Computing motif expectations and variances")
   E_motif <- WA_corrected %*% counts

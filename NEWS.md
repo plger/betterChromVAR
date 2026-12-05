@@ -1,7 +1,9 @@
-# betterChromVAR (2.1.3)
+# betterChromVAR 2.1.3
 
 ## Changes
 * Improved set-size normalization and deviation-based interaction analyzes
+* The `l` argument of `computeDeviationsFromKNN()` is now deprecated and 
+  ignored (the default `fpc=TRUE` handles this better).
 
 # betterChromVAR 1.99.4
 

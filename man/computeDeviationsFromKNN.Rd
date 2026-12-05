@@ -8,7 +8,7 @@ computeDeviationsFromKNN(
   object,
   cBg,
   annotations,
-  l = 1,
+  l = NULL,
   chunkSize = 1000,
   fpc = TRUE,
   verbose = TRUE
@@ -24,10 +24,9 @@ computeDeviationsFromKNN(
 or a SummarizedExperiment containing this in the first assay. Values
 should be either logical or between 0 and 1.}
 
-\item{l}{Lambda parameter determining the weight by which background peaks
-containing the foreground motif are scaled in relative importance. Set to
-1 to treat them normally (default), to 0 to exclude them entirely
-(potentially unstable, a small value such as \code{0.1} is instead recommended).}
+\item{l}{Deprecated and ignored: the soft masking of the background peaks
+containing the foreground motif has been disabled, because the default
+\code{fpc=TRUE} handles this better.}
 
 \item{chunkSize}{Number of cells to process simultaneously. Increasing this
 will increase speed, but also memory consumption.}
@@ -46,16 +45,12 @@ motif variability and their significance are additionally needed, see
 \code{\link{computeMotifVariability}}.
 }
 \description{
-Computes analytical deviations using a nearest-neighbor background matrix
-while optionally excluding peaks containing the target motif from its own
-background pool.
+Computes analytical deviations using a nearest-neighbor background matrix.
 }
 \details{
 This method combines the analytic strategy used by \code{betterChromVAR} with
 Ruochi Zhang's approach to use a continuous, multidimensional background
-space instead of background bins. If \code{l<1} it downweighs (multiplying them
-by \code{l}) peaks harboring the tested motif from the corresponding motif's
-background.
+space instead of background bins.
 }
 \examples{
 attach(getDummyData())

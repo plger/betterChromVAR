@@ -14,8 +14,15 @@ test_that("betterChromVAR with knn background runs", {
   bg <- getBackgroundKNN(counts)
   dev <- computeDeviationsFromKNN(counts, cBg=bg, motifMatches)
   checkDevOutput(dev)
-  dev <- computeDeviationsFromKNN(counts, cBg=bg, motifMatches, l=1)
-  checkDevOutput(dev)
+})
+
+test_that("the deprecated `l` argument warns and is ignored", {
+  bg <- getBackgroundKNN(counts)
+  dev <- computeDeviationsFromKNN(counts, cBg=bg, motifMatches, verbose=FALSE)
+  expect_warning(dev2 <- computeDeviationsFromKNN(counts, cBg=bg, motifMatches, 
+                                                  l=0.3, verbose=FALSE), 
+                 "deprecated")
+  expect_equal(assay(dev2), assay(dev))
 })
 
 test_that("dgcMatrix supported", {
@@ -26,7 +33,7 @@ test_that("dgcMatrix supported", {
 })
 
 # peak-by-peak computation of the background expectation and null variance
-bruteKNN <- function(counts, bg, motifMatches, l){
+bruteKNN <- function(counts, bg, motifMatches){
   X <- as.matrix(assay(counts))
   W <- t(as.matrix(motifMatches))
   A <- as.matrix(bg)
@@ -39,34 +46,29 @@ bruteKNN <- function(counts, bg, motifMatches, l){
   Wcor <- matrix(0, nrow(W), N)
   for(m in seq_len(nrow(W))) for(p in which(W[m,]>0)){
     nb <- which(A[p,]>0)
-    w <- ifelse(W[m,nb]>0, l, 1)
-    if(sum(w)==0) next
-    Wcor[m,nb] <- Wcor[m,nb] + W[m,p]*w/sum(w)
+    Wcor[m,nb] <- Wcor[m,nb] + W[m,p]/length(nb)
   }
   list(O=W %*% X, E=Wcor %*% X, W=W, Wcor=Wcor, Vq=pmax(Vq, 0))
 }
 
-test_that("the kNN variance matches the definition, with and without masking", {
+test_that("the kNN variance matches the definition, with and without fpc", {
   bg <- getBackgroundKNN(counts, k=20)
-  for(l in c(1, 0.3, 0)){
-    b <- bruteKNN(counts, bg, motifMatches, l)
-    # with the finite-population correction
-    dev <- computeDeviationsFromKNN(counts, bg, motifMatches, l=l, verbose=FALSE)
-    z <- (b$O - b$E)/sqrt(pmax(1e-12, (b$W-b$Wcor)^2 %*% b$Vq))
-    expect_equal(assay(dev, "z"), z, ignore_attr=TRUE)
-    # without: the variance is that of the sum of the background peaks, and 
-    # does not depend on the masking
-    dev <- computeDeviationsFromKNN(counts, bg, motifMatches, l=l, fpc=FALSE, 
-                                    verbose=FALSE)
-    z <- (b$O - b$E)/sqrt(pmax(1e-12, b$W %*% b$Vq))
-    expect_equal(assay(dev, "z"), z, ignore_attr=TRUE)
-  }
+  b <- bruteKNN(counts, bg, motifMatches)
+  # with the finite-population correction
+  dev <- computeDeviationsFromKNN(counts, bg, motifMatches, verbose=FALSE)
+  z <- (b$O - b$E)/sqrt(pmax(1e-12, (b$W-b$Wcor)^2 %*% b$Vq))
+  expect_equal(assay(dev, "z"), z, ignore_attr=TRUE)
+  # without: the variance is that of the sum of the background peaks
+  dev <- computeDeviationsFromKNN(counts, bg, motifMatches, fpc=FALSE, 
+                                  verbose=FALSE)
+  z <- (b$O - b$E)/sqrt(pmax(1e-12, b$W %*% b$Vq))
+  expect_equal(assay(dev, "z"), z, ignore_attr=TRUE)
 })
 
-test_that("the kNN variance corresponds to the former one when not masking", {
+test_that("the kNN variance corresponds to the former one without the correction", {
   # former implementation: sum_p W_mp (mean of squares - square of mean)
   bg <- getBackgroundKNN(counts, k=20)
-  b <- bruteKNN(counts, bg, motifMatches, 1)
+  b <- bruteKNN(counts, bg, motifMatches)
   former <- (b$O - b$E)/sqrt(pmax(1e-12, b$W %*% b$Vq))
   dev <- computeDeviationsFromKNN(counts, bg, motifMatches, fpc=FALSE, 
                                   verbose=FALSE)
