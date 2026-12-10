@@ -89,9 +89,9 @@ package has some with more options (functions `peakCountsFromBAM()` and
 `peakCountsFromFrags()`). Similarly, the `r Biocpkg("motifmatchr")`
 package can be used to generate the motif matching annotation. An
 important consideration is that the peaks or regions used for the
-purpose of this analysis should have similar widths. It is thus highly
-recommended, before generating the count and annotation matrices, to
-resize your regions (e.g. using
+purpose of this analysis should be non-overlapping and have similar widths.
+It is thus highly recommended, before generating the count and annotation
+matrices, to resize your regions (e.g. using
 `peaks <- resize(peaks, width=300, fix="center")`). The exact size can
 be something not too large (otherwise the presence/absence of a motif
 becomes meaningless) and ideally close to the median size of your
