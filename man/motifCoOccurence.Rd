@@ -82,7 +82,8 @@ the higher threshold does not include co-occurences of the lower thresholds.
 When using multiple exclusive distance bins, it is also possible to have the
 bin boundaries adjusted for each pair of motifs so that each bin is equally
 populated by setting \code{nDistQuantiles} (the breaks used can be retrieved from
-\code{attr(results, "breaks")} ). If the distances are heavily tied, fewer bins
+\code{attr(results, "breaks")} ; as distances are integers, these are rounded down
+to integers). If the distances are heavily tied, fewer bins
 than \code{nDistQuantiles} can result (the corresponding matrices are empty).
 Distances are between the centers of the matches (when \code{centerDist=TRUE}) or
 between their closest edges (otherwise), and a co-occurence is attributed

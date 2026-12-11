@@ -48,7 +48,8 @@
 #' When using multiple exclusive distance bins, it is also possible to have the
 #' bin boundaries adjusted for each pair of motifs so that each bin is equally
 #' populated by setting `nDistQuantiles` (the breaks used can be retrieved from
-#' `attr(results, "breaks")` ). If the distances are heavily tied, fewer bins 
+#' `attr(results, "breaks")` ; as distances are integers, these are rounded down
+#' to integers). If the distances are heavily tied, fewer bins 
 #' than `nDistQuantiles` can result (the corresponding matrices are empty).
 #' Distances are between the centers of the matches (when `centerDist=TRUE`) or
 #' between their closest edges (otherwise), and a co-occurence is attributed 
@@ -154,11 +155,13 @@ motifCoOccurence <- function(motifs, pairs, regions, genome, centerDist=TRUE,
     if(length(ag)<2) return(out)
     
     # define the distance quantiles
-    q <- unique(quantile(ag, c(0,seq_len(nDistQuantiles))/nDistQuantiles))
+    q <- .distBreaks(ag, nDistQuantiles)
     if(length(q)==1) return(out)
-    out$bins[as.integer(names(ag))] <- cut(as.numeric(ag), breaks=q, 
-                                           labels=FALSE, include.lowest=TRUE)
-    out$q <- as.numeric(q)
+    # (the lowest break is the minimum distance, which belongs to the first bin)
+    out$bins[as.integer(names(ag))] <- cut(as.numeric(ag), 
+                                           breaks=c(q[1]-1, q[-1]), 
+                                           labels=FALSE)
+    out$q <- q
     out
   })
   res <- res[!sapply(res, \(x) is.null(x$q))]
@@ -170,6 +173,16 @@ motifCoOccurence <- function(motifs, pairs, regions, genome, centerDist=TRUE,
   })
   attr(a, "breaks") <- lapply(res, \(x) x$q)
   a
+}
+
+# Breaks of the distance quantile bins, (lo, hi] with the minimum as first break.
+# Distances are integers, so that d<=q is equivalent to d<=floor(q): rounding 
+# the quantiles down gives integer breaks without changing the bins' content 
+# (bins that become empty are dropped).
+.distBreaks <- function(d, n){
+  q <- unique(stats::quantile(d, c(0,seq_len(n))/n, names=FALSE))
+  if(length(q)==1) return(q)
+  c(q[1], unique(floor(q[-1])))
 }
 
 # genome fasta file (requires Rsamtools)

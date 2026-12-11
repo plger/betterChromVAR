@@ -204,6 +204,11 @@ local({
                           nDistQuantiles=2)
     expect_equal(unname(attr(q, "breaks")[[1]]), c(8,125,300))
     expect_equal(w(q), list(bin1=c(1,4), bin2=c(2,6)))
+    # the breaks are integers (distances are), even if the quantiles are not
+    q3 <- motifCoOccurence(mot, pr, regions, fa, minDist=5, maxDist=500, 
+                           nDistQuantiles=3)
+    expect_true(all(attr(q3, "breaks")[[1]] == round(attr(q3, "breaks")[[1]])))
+    expect_equal(sum(sapply(q3, \(m) sum(as.matrix(m)))), 4L)
     # minDist excludes the close pair
     q <- motifCoOccurence(mot, pr, regions, fa, minDist=10, maxDist=500, 
                           nDistQuantiles=2)
@@ -564,4 +569,16 @@ local({
                      motifMatches, design=d$design, minCount=10, 
                      adjustWidth=TRUE)))
   })
+})
+
+test_that("the distance breaks are integers and keep the bins' content", {
+  d <- c(5L,8L,50L,83L,84L,200L,300L,311L,420L,499L)
+  for(n in 2:5){
+    b <- .distBreaks(d, n)
+    expect_equal(b, round(b))
+    old <- unique(quantile(d, c(0,seq_len(n))/n))
+    expect_identical(cut(d, c(b[1]-1, b[-1]), labels=FALSE),
+                     cut(d, old, labels=FALSE, include.lowest=TRUE))
+  }
+  expect_equal(.distBreaks(c(7L,7L,7L,8L), 3), c(7,8))
 })
