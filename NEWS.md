@@ -1,7 +1,8 @@
-# betterChromVAR 2.1.3
+# betterChromVAR 2.1.4
 
 ## Changes
 * Improved set-size normalization and deviation-based interaction analyzes
+* Ensured that distance bins are integers in `exploreMotifInteraction()`
 * The `l` argument of `computeDeviationsFromKNN()` is now deprecated and 
   ignored (the default `fpc=TRUE` handles this better).
 

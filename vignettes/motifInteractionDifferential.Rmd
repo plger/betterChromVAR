@@ -23,8 +23,9 @@ vignette: >
 
 # Introduction
 
-In this vignette, we explore methods to identify synergies (or antagonisms) 
-between TFs. As a example dataset, we use a subset of an ATAC-seq dataset of 
+In this vignette, we explore differential motif activity analysis, and in 
+particular methods to identify synergies (or antagonisms) between TFs.
+As a example dataset, we use a small subset of an ATAC-seq dataset of 
 A549 cells upon ligand-based activation of the glucocorticoid receptor (GCR), 
 encoded by the NR3C1 gene.
 
@@ -41,7 +42,7 @@ motifMatches
 The `peakSE` object contains ATAC peaks counts for each 6 samples, while the 
 `motifMatches` object indicates which peak matches which of a selection of 29 
 motifs. For discussion about how exactly to generate those kinds of input, see
-the `r Biocpkg("betterChromVAR")` package.
+the [main betterChromVAR vignette](betterChromVAR.html).
 
 # Deviation-based methods
 
@@ -59,12 +60,17 @@ First, we illustrate the effect of the treatment of GCR motif accessibility by
 computing standard motif deviations, followed by differential testing with
 `fitDeviations()`, a wrapper around `r Biocpkg("limma")` that moderates the
 variance according to the number of motif matches
-^[If you are not familiar with such differential testing, see the `r Biocpkg("limma")` documentation.]:
+^[If you are not familiar with such differential testing, see the 
+`r Biocpkg("limma")` documentation.]. First we compute the deviations:
 
 ```{r}
 dev <- betterChromVAR(peakSE, motifMatches)
 dev
 ```
+
+Then we run `fitDeviations()` with our experimental design, which will (by 
+default) run `limma`'s pipeline on set-size normalized z-scores, include the
+weights and trend:
 
 ```{r}
 fit <- fitDeviations(dev, design=~group)
@@ -133,7 +139,11 @@ difference in the interaction with CTCFL is negative, we can conclude that
 CTCFL appears to prevent GCR from having a positive impact. In contrast, sites 
 that have the JUND motif (in addition to GCR) appear to increase in 
 accessibility more than those that do not, in line with the known interaction 
-between GCR and JUN/FOS family members.
+between GCR and JUN/FOS family members. Motifs at the bottom, with a difference
+around zero, show no interaction, which does not necessarily mean that they are 
+irrelevant to this experiment, but simply that their overlap with GCR is not 
+changing more than would be expected simply from the additive effect of each 
+motif.
 
 Note that the p-values are meant to be used for ranking candidates rather than 
 as calibrated error rates -- they are far from calibrated (see below). 
@@ -182,6 +192,7 @@ dd <- do.call(rbind, lapply(names(didevs), \(mo){
   d$query <- mo
   d
 }))
+dd$query <- factor(dd$query, names(didevs))
 ggplot(dd, aes(feature, norm)) + geom_hline(yintercept=0, linetype="dashed") + 
   geom_boxplot(aes(fill=group)) + facet_wrap(~query, scale="free") + 
   theme_bw() + labs(x="Site type", y="Normalized deviation") + 
@@ -210,7 +221,7 @@ more slowly.
 In contrast, the putative interaction (antagonism) with CTCFL shows an 
 inconsistent distance pattern: CTCFL appears to suppress the effect of GCR 
 activation both when close or distant to the GCR motif, but not in the middle 
-bin of 220-299bp. This makes the putative interaction less likely to be a 
+distance bin. This makes the putative interaction less likely to be a 
 direct physical interaction, but does not exclude an indirect interaction.
 
 <br/><br/>
@@ -249,7 +260,8 @@ package.
 
 Note that the peak-level functions are considerably slower than the deviation-
 based ones, so consider using multithreading. Moreover, make sure to filter out
-low-count peaks (e.g. using `edgeR::filterByExpr`) before using these methods.
+low-count peaks (e.g. using `edgeR::filterByExpr`) before using these methods 
+(motif deviations are instead better suited to handle those).
 
 ### Peak-level differential motif accessibility
 
@@ -376,6 +388,18 @@ while the peak-level approach is roughly calibrated. For these reasons, we
 recommend using the peak-level approach to identify interactions, and use the 
 deviation-based approach only via `exploreMotifInteraction()` to investigate 
 the dependence on distance.
+
+# Relation to chromVAR's synergies
+
+Note that `betterChromVAR`'s motif interaction methods are not a replacement for
+`r Biocpkg("chromVAR")`'s `getAnnotationSynergy()`. 
+`chromVAR::getAnnotationSynergy()` asks whether the peaks that share a pair of 
+motifs are more variable across cells/samples than would be expected by chance.
+It is a useful screen for potentially relevant pairs of motifs, however it does
+not distinguish additive and non-additive effects. 
+`betterChromVAR`'s motif interaction methods are instead directly testing for
+an interaction between the motifs in the context of an experimental contrast,
+with the caveat that it is one bait motif at a time.
 
 
 ## References

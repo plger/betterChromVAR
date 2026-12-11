@@ -69,34 +69,49 @@ BiocManager::valid()
 
 `r Biocpkg("betterChromVAR")` takes two primary inputs: 1) the counts in
 peaks across cells or samples, and 2) an annotation of which TFs/motifs
-match which peak[^1]. The peak counts should be provided as a
-`RangedSummarizedExperiment` object[^2], while the annotation can either
-be in that format too or provided as a (sparse) matrix.
+match which peak. The peak counts should be provided as a
+`RangedSummarizedExperiment` object[^1], while the annotation can either
+be in that format too or provided as a (sparse) matrix (of binary or 0-1 
+scores).
 
-[^1]: The annotation can be binary or probabilistic (i.e. from 0 to 1).
-    If using motif matches, however, it is recommended to input binary
-    matches, as the magnitude of motif scores is generally poorly
-    correlated to actual binding.
-
-[^2]: See `r Biocpkg("SummarizedExperiment")` if you're not familiar
-    with those
+[^1]: See `r Biocpkg("SummarizedExperiment")` if you're not familiar
+    with those.
 
 There are multiple ways of generating your peak counts; the original
 `r Biocpkg("chromVAR")` package includes such a function
 (`getCounts()`), and the 
 `r Githubpkg("Jiayi-Wang-Joey/weightedMotifAccess", "weightedMotifAccess")`
 package has some with more options (functions `peakCountsFromBAM()` and
-`peakCountsFromFrags()`). Similarly, the `r Biocpkg("motifmatchr")`
-package can be used to generate the motif matching annotation. An
-important consideration is that the peaks or regions used for the
+`peakCountsFromFrags()`).
+
+Similarly, the `r Biocpkg("motifmatchr")` package can be used to generate the 
+motif matching annotation. For example, is you had a ranged SummarizedExperiment
+object `se` (as obtained from the functions just mentioned) and a collection of 
+motifs (see e.g. the `r Biocpkg("MotifDb")` package), you could obtain the 
+annotation in the following way:
+
+```{r matchMotifs, eval=FALSE}
+# not run
+anno <- motifmatchr::matchMotifs(motifs, se, genome=genome)
+```
+
+See the `r Biocpkg("motifmatchr")` documentation for more details (e.g. on the 
+formats required).
+
+An important consideration is that the peaks or regions used for the
 purpose of this analysis should be non-overlapping and have similar widths.
 It is thus highly recommended, before generating the count and annotation
 matrices, to resize your regions (e.g. using
-`peaks <- resize(peaks, width=300, fix="center")`). The exact size can
-be something not too large (otherwise the presence/absence of a motif
-becomes meaningless) and ideally close to the median size of your
-original peaks. In addition, is it advisable to restrict your peaks to
-those that are on standard chromosomes[^3].
+`peaks <- resize(peaks, width=300, fix="center")`).[^2] In addition, is it 
+advisable to restrict your peaks to those that are on standard chromosomes[^3].
+
+[^2]: Across datasets, we observed that changes in accessibility are 
+particularly high within a +/-100bp around the motif center, are often still 
+strong beyond that, and most of the case strongly taper down beyond 200bp. Too 
+large regions dilute the motif matching signal. For these reasons, we recommend 
+using a size of 300, as was also recommended by the chromVAR authors. However,
+if your median peak size is much larger, it is not impossible that a larger
+region be more appropriate.
 
 [^3]: See `keepStandardChromosomes()` from the
     `r Biocpkg("GenomeInfoDb")` package
@@ -278,6 +293,13 @@ generally good enough, it is also possible to obtain bootstrap confidence
 intervals (as in the original approach) through the 
 `computeMotifVariability()` function.
 
+A significant variability p-value indicates that the motif's variability is 
+greater than noise, but the p-value is very dependent on the number of cells and
+therefore not a very good indicator of the motif's relevance on its own. The 
+farther above 1 the 'variability' estimate (and confidence interval) is, the 
+more relevant the motif. (A variability of 4 or above means that noise explains 
+a negligible proportion of the variation.)
+
 An alternative way to assess how useful or informative motifs are is how 
 reliably they capture biological variation. This can be estimated by the 
 proportion of their variance across cells that is not attributable to sampling 
@@ -309,8 +331,9 @@ Since peaks contain multiple motifs, a change in the accessibility of the
 binding sites of one factor also affects the scores of the motifs that tend to 
 be found in the same peaks, and this is especially strong for motifs from the 
 same family. The `ridge` argument can be used to reduce this: the excess counts 
-of the motifs are then deconvoluted using the overlap between motifs with a 
-ridge penalty:
+of the motifs (i.e. how much more counts than expected from the background and 
+from other motifs it has) are then deconvoluted using the overlap between 
+motifs with a ridge penalty:
 
 ```{r ridge}
 dev2 <- betterChromVAR(counts, motifMatches, ridge=2)
@@ -407,29 +430,36 @@ assay is corrected for enrichment- and GC-bias (and fragment length bias if
 that was provided), it is not corrected for library size differences. Rather, 
 it is on the original count scale (although not integer anymore), so that it is 
 amenable to use in downstream count-based analysis methods such as 
-`r Biocpkg("edgeR")`.
+`r Biocpkg("edgeR")`.[^7]
 
-Smoothing (i.e. providing a grouping argument) is generally the safest approach.
-Note that `CVnorm()` underperforms when the differences between groups are
+[^7]: Note that the corrected assay should **not** be used as input to the 
+computation of motif deviations.
+
+Smoothing (i.e. providing the `grouping` argument) is generally the safest approach.
+Note that `CVnorm()` can be suboptimal when the differences between groups are
 very large, or when the they are highly localized in the bias space (e.g. when
-the treatment affects GC-rich regions or high-accessibility regions). In those 
-circumstances, `CVnorm()` will tend to correct away the biological effects, 
-which the smoothing prevents. The smoothing, however, will not correct technical
-bias that, by chance, vary with the experimental group, thus undercorrecting. In
-those cases, `CVnorm()` will emit a warning, and the use of an alternative such
-as `GCQN()` [@van2022normalization] is recommended.
+the treatment affects specifically GC-rich regions or high-accessibility 
+regions). In those circumstances, `CVnorm()` may correct away the biological 
+effects, which the smoothing prevents. The smoothing, however, will not correct 
+technical bias that, by chance, vary with the experimental group, thus 
+undercorrecting. In those cases, `CVnorm()` will emit a warning, and the use of 
+an alternative such as `GCQN()` [@van2022normalization] is recommended.
+
+In summary, we recommend using `CVnorm()` with the `grouping` argument unless 
+you really know what you're doing, and to switch to `GCQN()` if `CVnorm()` warns
+that the grouping explain too much of the bias.
 
 # betterChromVAR with kNN-based background
 
 The [scPRINTER](https://github.com/buenrostrolab/scPrinter) python
 package developed by Ruochi Zhang in the Buenrostro lab includes a
-GPU-based reimplementation of \textit{chromVAR}, with an important
+GPU-based reimplementation of *chromVAR*, with an important
 modification: rather than cutting the bias space into bins, a
 continuous, multidimensional bias space space is created from which $k$
 nearest neighbors (kNN) are selected as background. This approach scales
 nicely to the inclusion of more dimensions of bias. In *scPRINTER*, the 
 deviations and variance across the $k$ neighbors is then computed through
-permutations, as in the classical \textit{chromVAR} (although sped up by
+permutations, as in the classical *chromVAR* (although sped up by
 the GPU). 
 
 If a more complex multi-dimensional bias needs to be taken into account, 
